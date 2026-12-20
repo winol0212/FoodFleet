@@ -61,6 +61,7 @@ class Restaurant(db.Model):
     cost_for_two = db.Column(db.Integer, default=500)
     tagline = db.Column(db.String(160), default='')
     gradient = db.Column(db.String(20), default='g1')
+    image_url = db.Column(db.String(500), default='')
     active = db.Column(db.Boolean, default=True)
     owner_id = db.Column(db.Integer, db.ForeignKey('user.id'))
     owner = db.relationship('User', backref='restaurants')
@@ -589,6 +590,29 @@ def admin_toggle_restaurant(restaurant_id):
 
 
 # ---------------------------------------------------------------- seed
+# Appetising cover photos (Unsplash CDN, durable URLs; gradient shows behind
+# the image as a fallback while it loads or if it ever fails).
+RESTAURANT_IMAGES = {
+    'Coastal Curry House':
+        'https://images.unsplash.com/photo-1585937421612-70a008356fbe'
+        '?auto=format&fit=crop&w=900&q=80',
+    'Udupi Sagar Veg':
+        'https://images.unsplash.com/photo-1668236543090-82eba5ee5976'
+        '?auto=format&fit=crop&w=900&q=80',
+    'Biryani Blues':
+        'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8'
+        '?auto=format&fit=crop&w=900&q=80',
+    'Pizza Port':
+        'https://images.unsplash.com/photo-1513104890138-7c749659a591'
+        '?auto=format&fit=crop&w=900&q=80',
+    'Dragon Wok':
+        'https://images.unsplash.com/photo-1585032226651-759b368d7246'
+        '?auto=format&fit=crop&w=900&q=80',
+    'Burger Barn':
+        'https://images.unsplash.com/photo-1568901346375-23c9450c58cd'
+        '?auto=format&fit=crop&w=900&q=80',
+}
+
 MENU = {
     'Coastal Curry House': ('Mangalorean, Seafood', 'Hampankatta', 4.6, 30, 700,
                             'Authentic coastal curries and neer dosa', 'g1', [
@@ -649,10 +673,39 @@ MENU = {
 }
 
 
+def _ensure_image_url_column():
+    """Add restaurant.image_url to databases created before it existed.
+
+    create_all() never alters existing tables, and the live demo database
+    predates this column, so check and ALTER TABLE when needed (SQLite).
+    """
+    from sqlalchemy import inspect, text
+    columns = [c['name'] for c in inspect(db.engine).get_columns('restaurant')]
+    if 'image_url' not in columns:
+        with db.engine.begin() as conn:
+            conn.execute(text(
+                "ALTER TABLE restaurant ADD COLUMN image_url VARCHAR(500) "
+                "DEFAULT ''"))
+
+
+def _backfill_restaurant_images():
+    """Set cover photos on existing seeded restaurants (idempotent)."""
+    changed = False
+    for name, url in RESTAURANT_IMAGES.items():
+        restaurant = Restaurant.query.filter_by(name=name).first()
+        if restaurant is not None and restaurant.image_url != url:
+            restaurant.image_url = url
+            changed = True
+    if changed:
+        db.session.commit()
+
+
 def seed():
     """Create tables and demo data if the database is empty (idempotent)."""
     db.create_all()
+    _ensure_image_url_column()
     if User.query.first():
+        _backfill_restaurant_images()
         return
     rng = random.Random(42)
 
@@ -682,7 +735,7 @@ def seed():
         restaurant = Restaurant(
             name=name, cuisine=cuisine, area=area, rating=rating,
             delivery_mins=mins, cost_for_two=cost, tagline=tagline,
-            gradient=gradient,
+            gradient=gradient, image_url=RESTAURANT_IMAGES.get(name, ''),
             owner_id=owner.id if idx < 2 else other_owner.id)
         for item_name, desc, price, category, veg, popular in items:
             restaurant.items.append(MenuItem(

@@ -216,9 +216,20 @@ a:hover { text-decoration: underline; }
 .restaurant-card { overflow: hidden; color: var(--ink); transition: transform .18s, box-shadow .18s; }
 .restaurant-card:hover { transform: translateY(-5px); text-decoration: none; box-shadow: var(--shadow-lg); }
 .card-banner {
-  height: 158px; display: flex; flex-direction: column; justify-content: flex-end;
+  height: 190px; display: flex; flex-direction: column; justify-content: flex-end;
   padding: 18px; color: #fff; position: relative; overflow: hidden;
 }
+.banner-img {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; object-position: center;
+  transition: transform .45s ease;
+}
+.restaurant-card:hover .banner-img { transform: scale(1.07); }
+.banner-shade {
+  position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: linear-gradient(180deg, rgba(0,0,0,.06) 40%, rgba(0,0,0,.62) 100%);
+}
+.banner-rating { position: absolute; top: 14px; right: 14px; z-index: 2; }
 .card-banner::before {
   content: ""; position: absolute; inset: 0;
   background:
@@ -236,7 +247,7 @@ a:hover { text-decoration: underline; }
   text-shadow: 0 3px 14px rgba(0, 0, 0, .28);
 }
 .initials.big { font-size: 62px; }
-.banner-tag { font-size: 14px; font-weight: 600; opacity: .96; position: relative; z-index: 1; margin-top: 5px; }
+.banner-tag { font-size: 14px; font-weight: 650; opacity: .98; position: relative; z-index: 2; margin-top: 5px; text-shadow: 0 1px 8px rgba(0,0,0,.45); }
 .g1 { background: linear-gradient(122deg, #0b6e63, #f97316); }
 .g2 { background: linear-gradient(122deg, #d97706, #dc2626); }
 .g3 { background: linear-gradient(122deg, #6d2408, #f97316); }
@@ -256,11 +267,21 @@ a:hover { text-decoration: underline; }
 /* ---------- Restaurant page / menu ---------- */
 .restaurant-hero {
   position: relative; overflow: hidden;
-  display: flex; gap: 26px; align-items: center; flex-wrap: wrap;
+  display: flex; gap: 26px; align-items: flex-end; flex-wrap: wrap;
+  min-height: 280px;
   color: #fff; border-radius: var(--radius-lg);
   padding: clamp(26px, 4.5vw, 40px); margin-bottom: 8px;
   box-shadow: var(--shadow-lg);
 }
+.hero-img {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; object-position: center;
+}
+.hero-shade {
+  position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: linear-gradient(180deg, rgba(0,0,0,.12) 30%, rgba(0,0,0,.72) 100%);
+}
+.hero-copy { position: relative; z-index: 2; text-shadow: 0 1px 10px rgba(0,0,0,.4); }
 .restaurant-hero::after {
   content: ""; position: absolute; right: -60px; bottom: -90px;
   width: 260px; height: 260px; border-radius: 50%;

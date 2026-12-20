@@ -38,13 +38,14 @@
   {% for r in restaurants %}
   <a class="card restaurant-card" href="{{ url_for('restaurant_page', restaurant_id=r.id) }}">
     <div class="card-banner {{ r.gradient }}">
-      <span class="initials">{{ r.initials }}</span>
+      {% if r.image_url %}<img class="banner-img" src="{{ r.image_url }}" alt="{{ r.name }} — {{ r.cuisine }}" loading="lazy" onerror="this.remove()">{% endif %}
+      <span class="banner-shade"></span>
       <span class="banner-tag">{{ r.tagline }}</span>
+      <span class="rating banner-rating">{{ r.rating }} &#9733;</span>
     </div>
     <div class="card-body">
       <div class="card-row">
         <h3>{{ r.name }}</h3>
-        <span class="rating">{{ r.rating }} &#9733;</span>
       </div>
       <p class="muted">{{ r.cuisine }}</p>
       <p class="meta"><span>{{ r.area }}</span><span class="sep">|</span><span>{{ r.delivery_mins }} mins</span><span class="sep">|</span><span>&#8377;{{ r.cost_for_two }} for two</span></p>

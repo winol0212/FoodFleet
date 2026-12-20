@@ -2,8 +2,9 @@
 {% block title %}{{ restaurant.name }} — FoodFleet{% endblock %}
 {% block content %}
 <section class="restaurant-hero {{ restaurant.gradient }}">
-  <span class="initials big">{{ restaurant.initials }}</span>
-  <div>
+  {% if restaurant.image_url %}<img class="hero-img" src="{{ restaurant.image_url }}" alt="{{ restaurant.name }} — {{ restaurant.cuisine }}" loading="lazy" onerror="this.remove()">{% endif %}
+  <span class="hero-shade"></span>
+  <div class="hero-copy">
     <h1>{{ restaurant.name }}</h1>
     <p>{{ restaurant.tagline }}</p>
     <p class="meta light">{{ restaurant.cuisine }} &nbsp;&middot;&nbsp; {{ restaurant.area }}
