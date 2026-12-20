@@ -129,49 +129,116 @@ a:hover { text-decoration: underline; }
 .btn-danger { background: #fdecec; color: var(--accent-dark); box-shadow: none; }
 .btn-danger:hover { background: #fbd5d8; box-shadow: none; }
 
-/* ---------- Hero + search ---------- */
+/* ---------- Home: full-screen video hero (Zomato-style) ---------- */
+.container-home { max-width: none; padding: 0; }
+.home-inner { width: 100%; max-width: 1180px; margin: 0 auto; padding: 26px 20px 70px; scroll-margin-top: 70px; }
+
+/* Transparent header floating over the hero; turns solid on scroll (app.js) */
+body.home .header {
+  position: fixed; left: 0; right: 0; top: 0;
+  background: transparent; border-bottom-color: transparent;
+  box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none;
+  transition: background .25s, box-shadow .25s, border-color .25s;
+}
+body.home .header .logo { color: #fff; text-shadow: 0 1px 10px rgba(0,0,0,.45); }
+body.home .header .nav a { color: #fff; text-shadow: 0 1px 8px rgba(0,0,0,.45); }
+body.home .header .nav a:hover { background: rgba(255,255,255,.16); color: #fff; }
+body.home .header .nav-user { background: rgba(255,255,255,.18); color: #fff; }
+body.home .header.scrolled {
+  background: rgba(255,255,255,.92);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  border-bottom-color: var(--border);
+  box-shadow: 0 2px 16px rgba(28,28,40,.08);
+}
+body.home .header.scrolled .logo { color: var(--ink); text-shadow: none; }
+body.home .header.scrolled .nav a { color: var(--ink-2); text-shadow: none; }
+body.home .header.scrolled .nav a:hover { background: var(--surface-2); color: var(--brand-deep); }
+body.home .header.scrolled .nav-user { background: #f1f1f4; color: var(--muted); }
+/* Flash messages become a toast over the hero on the home page */
+body.home .flash {
+  position: fixed; top: 78px; left: 50%; transform: translateX(-50%);
+  z-index: 200; width: min(560px, calc(100vw - 32px)); margin: 0;
+}
+
 .hero {
   position: relative; overflow: hidden; color: #fff;
-  border-radius: var(--radius-lg);
-  padding: clamp(34px, 6vw, 58px) clamp(22px, 5vw, 52px);
-  margin-bottom: 18px;
+  min-height: 92vh; min-height: 92svh;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center;
+  padding: 120px clamp(18px, 5vw, 52px) 96px;
+  /* Poster fallback if the video is slow, blocked or unsupported */
+  background: #2a1408 url("https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=1600&q=80") center/cover no-repeat;
+}
+.hero-video {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; object-position: center;
+}
+.hero-overlay {
+  position: absolute; inset: 0; pointer-events: none;
   background:
-    radial-gradient(circle at 88% -10%, rgba(255, 214, 165, .55), transparent 42%),
-    radial-gradient(circle at 6% 115%, rgba(226, 55, 68, .5), transparent 46%),
-    linear-gradient(118deg, #d35400 0%, #fc8019 46%, #e23744 108%);
-  box-shadow: 0 22px 48px rgba(226, 90, 20, .32);
+    linear-gradient(180deg, rgba(10,6,4,.55) 0%, rgba(10,6,4,.28) 34%, rgba(10,6,4,.42) 62%, rgba(10,6,4,.78) 100%),
+    radial-gradient(ellipse at center, transparent 30%, rgba(10,6,4,.35) 100%);
 }
-.hero::after {
-  content: ""; position: absolute; right: -70px; bottom: -110px;
-  width: 320px; height: 320px; border-radius: 50%;
-  border: 42px solid rgba(255, 255, 255, .10); pointer-events: none;
-}
+.hero-content { position: relative; z-index: 1; width: 100%; max-width: 880px; display: flex; flex-direction: column; align-items: center; }
 .hero-eyebrow {
   display: inline-block; font-size: 12.5px; font-weight: 800;
   letter-spacing: 1.6px; text-transform: uppercase;
-  background: rgba(255, 255, 255, .18); border: 1px solid rgba(255, 255, 255, .35);
-  padding: 5px 13px; border-radius: 999px; margin-bottom: 16px;
+  background: rgba(255, 255, 255, .16); border: 1px solid rgba(255, 255, 255, .4);
+  padding: 5px 13px; border-radius: 999px; margin-bottom: 18px;
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
 }
-.hero h1 { font-size: clamp(32px, 5.2vw, 50px); line-height: 1.08; letter-spacing: -.8px; max-width: 640px; }
-.hero p { opacity: .94; margin: 14px 0 26px; font-size: clamp(15.5px, 2vw, 18px); max-width: 560px; }
+.hero-brand {
+  font-family: var(--font-display); font-weight: 800; letter-spacing: -1.5px;
+  font-size: clamp(44px, 8vw, 76px); line-height: 1;
+  text-shadow: 0 4px 30px rgba(0,0,0,.55);
+}
+.hero-brand span { color: var(--brand); }
+.hero h1 {
+  font-size: clamp(28px, 4.6vw, 46px); line-height: 1.12; letter-spacing: -.6px;
+  margin-top: 14px; max-width: 760px; text-shadow: 0 3px 24px rgba(0,0,0,.6);
+}
+.hero-sub {
+  opacity: .95; margin: 14px auto 28px; font-size: clamp(15.5px, 2vw, 18px);
+  max-width: 620px; text-shadow: 0 2px 14px rgba(0,0,0,.65);
+}
 .searchbar {
-  position: relative; z-index: 1;
-  display: flex; gap: 8px; flex-wrap: wrap;
+  width: 100%; max-width: 860px;
+  display: flex; gap: 8px; flex-wrap: wrap; text-align: left;
   background: #fff; padding: 8px; border-radius: 16px;
-  box-shadow: 0 14px 34px rgba(120, 40, 0, .28);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, .45);
 }
 .searchbar input, .searchbar select {
-  padding: 12px 14px; border: none; border-radius: 10px;
+  padding: 13px 14px; border: none; border-radius: 10px;
   font-size: 15px; font-family: inherit; color: var(--ink); background: #fafafa;
 }
 .searchbar input { flex: 1 1 240px; }
 .searchbar select { cursor: pointer; }
 .searchbar input:focus, .searchbar select:focus { outline: 2px solid rgba(252, 128, 25, .6); background: #fff; }
-.searchbar .btn { background: linear-gradient(135deg, #23232f, #3d4152); box-shadow: none; padding-inline: 28px; }
-.searchbar .btn:hover { background: #17171f; }
-.hero-stats { position: relative; z-index: 1; display: flex; gap: 26px; flex-wrap: wrap; margin-top: 24px; font-size: 14px; }
-.hero-stats strong { display: block; font-size: 19px; font-family: var(--font-display); }
-.hero-stats span { opacity: .88; }
+.searchbar .btn { background: linear-gradient(135deg, var(--accent), var(--accent-dark)); box-shadow: 0 6px 18px rgba(226,55,68,.35); padding-inline: 28px; }
+.searchbar .btn:hover { background: linear-gradient(135deg, var(--accent-dark), #a5121f); }
+.btn-order {
+  margin-top: 26px; padding: 15px 38px; font-size: 17px; border-radius: 14px;
+  background: linear-gradient(135deg, #ef4f5f, var(--accent-dark));
+  box-shadow: 0 14px 34px rgba(226, 55, 68, .5);
+}
+.btn-order:hover { background: linear-gradient(135deg, var(--accent), #a5121f); box-shadow: 0 16px 38px rgba(226,55,68,.6); }
+.btn-order svg { width: 19px; height: 19px; }
+.hero-stats { display: flex; gap: 34px; flex-wrap: wrap; justify-content: center; margin-top: 30px; font-size: 14px; text-shadow: 0 2px 12px rgba(0,0,0,.65); }
+.hero-stats strong { display: block; font-size: 21px; font-family: var(--font-display); }
+.hero-stats span { opacity: .9; }
+.scroll-down {
+  position: absolute; z-index: 1; bottom: 26px; left: 50%; transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  color: #fff; font-size: 13.5px; font-weight: 650; letter-spacing: .4px;
+  text-shadow: 0 2px 10px rgba(0,0,0,.7);
+  animation: scroll-bounce 1.9s ease-in-out infinite;
+}
+.scroll-down:hover { text-decoration: none; color: #ffd9b3; }
+.scroll-down svg { width: 22px; height: 22px; }
+@keyframes scroll-bounce {
+  0%, 100% { transform: translate(-50%, 0); }
+  50% { transform: translate(-50%, 9px); }
+}
 
 /* Cuisine chips */
 .chips { display: flex; gap: 9px; flex-wrap: wrap; margin: 4px 0 6px; }
@@ -512,7 +579,9 @@ a:hover { text-decoration: underline; }
   .grid { grid-template-columns: 1fr; }
   .searchbar { flex-direction: column; }
   .searchbar .btn { width: 100%; }
-  .hero-stats { gap: 18px; }
+  .hero { padding: 104px 16px 88px; }
+  .hero-stats { gap: 20px; }
+  .home-inner { padding: 20px 14px 54px; }
   .menu-item { align-items: flex-start; }
   .toolbar { top: 58px; }
   .timeline .step { font-size: 10.5px; }
@@ -523,4 +592,6 @@ a:hover { text-decoration: underline; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; scroll-behavior: auto !important; }
+  .hero-video { display: none; }
+  .scroll-down { animation: none !important; }
 }

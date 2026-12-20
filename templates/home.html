@@ -1,31 +1,50 @@
 {% extends 'base.html' %}
+{% block body_class %}home{% endblock %}
+{% block main_class %}container-home{% endblock %}
 {% block content %}
 <section class="hero">
-  <span class="hero-eyebrow">Mangaluru &middot; Now delivering</span>
-  <h1>Delicious food, delivered fast.</h1>
-  <p>Order from Mangaluru's favourite kitchens — coastal curries, biryanis, pizzas and more.</p>
-  <form class="searchbar" method="get" action="{{ url_for('home') }}">
-    <input type="text" name="q" value="{{ q }}" placeholder="Search restaurants, cuisines or areas">
-    <select name="cuisine">
-      <option value="">All cuisines</option>
-      {% for c in cuisines %}
-        <option value="{{ c }}" {% if cuisine == c %}selected{% endif %}>{{ c }}</option>
-      {% endfor %}
-    </select>
-    <select name="sort">
-      <option value="rating" {% if sort == 'rating' %}selected{% endif %}>Sort: Top rated</option>
-      <option value="time" {% if sort == 'time' %}selected{% endif %}>Sort: Fastest delivery</option>
-      <option value="cost" {% if sort == 'cost' %}selected{% endif %}>Sort: Cost for two</option>
-    </select>
-    <button class="btn" type="submit">Search</button>
-  </form>
-  <div class="hero-stats">
-    <div><strong>{{ restaurants|length }}+</strong><span>Restaurants</span></div>
-    <div><strong>30 min</strong><span>Avg. delivery</span></div>
-    <div><strong>4.5 &#9733;</strong><span>Avg. rating</span></div>
+  <video class="hero-video" autoplay muted loop playsinline preload="metadata"
+         poster="https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=1600&q=80"
+         aria-hidden="true" tabindex="-1">
+    <source src="https://videos.pexels.com/video-files/3752507/3752507-hd_1280_720_24fps.mp4" type="video/mp4">
+  </video>
+  <div class="hero-overlay" aria-hidden="true"></div>
+  <div class="hero-content">
+    <span class="hero-eyebrow">Mangaluru &middot; Now delivering</span>
+    <p class="hero-brand">Food<span>Fleet</span></p>
+    <h1>Mangaluru&rsquo;s favourite food delivery app</h1>
+    <p class="hero-sub">Experience fast &amp; easy online ordering — coastal curries, biryanis, pizzas and more, delivered hot to your door.</p>
+    <form class="searchbar" method="get" action="{{ url_for('home') }}">
+      <input type="text" name="q" value="{{ q }}" placeholder="Search restaurants, cuisines or areas" aria-label="Search restaurants, cuisines or areas">
+      <select name="cuisine" aria-label="Cuisine">
+        <option value="">All cuisines</option>
+        {% for c in cuisines %}
+          <option value="{{ c }}" {% if cuisine == c %}selected{% endif %}>{{ c }}</option>
+        {% endfor %}
+      </select>
+      <select name="sort" aria-label="Sort">
+        <option value="rating" {% if sort == 'rating' %}selected{% endif %}>Sort: Top rated</option>
+        <option value="time" {% if sort == 'time' %}selected{% endif %}>Sort: Fastest delivery</option>
+        <option value="cost" {% if sort == 'cost' %}selected{% endif %}>Sort: Cost for two</option>
+      </select>
+      <button class="btn" type="submit">Search</button>
+    </form>
+    <a class="btn btn-order" href="#restaurants">Order Now
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h15"/><path d="m13 6 6 6-6 6"/></svg>
+    </a>
+    <div class="hero-stats">
+      <div><strong>{{ restaurants|length }}+</strong><span>Restaurants</span></div>
+      <div><strong>30 min</strong><span>Avg. delivery</span></div>
+      <div><strong>4.5 &#9733;</strong><span>Avg. rating</span></div>
+    </div>
   </div>
+  <a class="scroll-down" href="#restaurants" aria-label="Scroll down to restaurants">
+    <span>Scroll down</span>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 9 7 7 7-7"/><path d="m5 3 7 7 7-7" opacity=".45"/></svg>
+  </a>
 </section>
 
+<div class="home-inner" id="restaurants">
 <nav class="chips" aria-label="Filter by cuisine">
   <a class="chip {% if not cuisine %}active{% endif %}" href="{{ url_for('home', q=q, sort=sort) }}">All</a>
   {% for c in cuisines %}
@@ -54,5 +73,6 @@
   {% else %}
   <p class="empty">No restaurants match your search. Try another keyword.</p>
   {% endfor %}
+</div>
 </div>
 {% endblock %}
