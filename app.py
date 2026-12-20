@@ -244,17 +244,35 @@ def logout():
 
 
 # ---------------------------------------------------------------- customer
+# "Inspiration for your first order" dish circles (Unsplash CDN photos);
+# each links to a home search that matches seeded restaurants/menu items.
+INSPIRATION = [
+    ('Biryani', 'photo-1563379091339-03b21ab4a4f8'),
+    ('Pizza', 'photo-1513104890138-7c749659a591'),
+    ('Chicken', 'photo-1569058242253-92a9c755a0ec'),
+    ('Burger', 'photo-1568901346375-23c9450c58cd'),
+    ('Fried Rice', 'photo-1603133872878-684f208fb84b'),
+    ('Thali', 'photo-1546833999-b9f581a1996d'),
+    ('Dosa', 'photo-1668236543090-82eba5ee5976'),
+    ('Noodles', 'photo-1585032226651-759b368d7246'),
+]
+
+
 @app.route('/')
 def home():
     q = request.args.get('q', '').strip()
     cuisine = request.args.get('cuisine', '')
     sort = request.args.get('sort', 'rating')
+    veg_only = request.args.get('veg') == '1'
     query = Restaurant.query.filter_by(active=True)
     if q:
-        query = query.filter(
+        # Match restaurant name/cuisine/area or any dish on its menu,
+        # so inspiration circles like "Chicken" or "Thali" find places.
+        query = query.outerjoin(MenuItem).filter(
             db.or_(Restaurant.name.ilike(f'%{q}%'),
                    Restaurant.cuisine.ilike(f'%{q}%'),
-                   Restaurant.area.ilike(f'%{q}%')))
+                   Restaurant.area.ilike(f'%{q}%'),
+                   MenuItem.name.ilike(f'%{q}%'))).distinct()
     if cuisine:
         query = query.filter(Restaurant.cuisine.ilike(f'%{cuisine}%'))
     if sort == 'time':
@@ -264,10 +282,22 @@ def home():
     else:
         query = query.order_by(Restaurant.rating.desc())
     restaurants = query.all()
+    if veg_only:
+        # Pure Veg = every available dish on the menu is vegetarian.
+        restaurants = [r for r in restaurants
+                       if any(i.available for i in r.items)
+                       and all(i.veg for i in r.items if i.available)]
     cuisines = sorted({c.strip() for r in Restaurant.query.all()
                        for c in r.cuisine.split(',')})
+    brands = (Restaurant.query.filter_by(active=True)
+              .order_by(Restaurant.rating.desc()).all())
+    inspiration = [(label, 'https://images.unsplash.com/' + photo +
+                    '?auto=format&fit=crop&w=400&h=400&q=80')
+                   for label, photo in INSPIRATION]
     return render_template('home.html', restaurants=restaurants,
-                           cuisines=cuisines, q=q, cuisine=cuisine, sort=sort)
+                           brands=brands, inspiration=inspiration,
+                           cuisines=cuisines, q=q, cuisine=cuisine,
+                           sort=sort, veg_only=veg_only)
 
 
 @app.route('/restaurant/<int:restaurant_id>')

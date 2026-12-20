@@ -14,7 +14,8 @@
     <p class="hero-brand">Food<span>Fleet</span></p>
     <h1>Mangaluru&rsquo;s favourite food delivery app</h1>
     <p class="hero-sub">Experience fast &amp; easy online ordering — coastal curries, biryanis, pizzas and more, delivered hot to your door.</p>
-    <form class="searchbar" method="get" action="{{ url_for('home') }}">
+    <form class="searchbar" id="searchbar" method="get" action="{{ url_for('home') }}">
+      {% if veg_only %}<input type="hidden" name="veg" value="1">{% endif %}
       <input type="text" name="q" value="{{ q }}" placeholder="Search restaurants, cuisines or areas" aria-label="Search restaurants, cuisines or areas">
       <select name="cuisine" aria-label="Cuisine">
         <option value="">All cuisines</option>
@@ -45,14 +46,67 @@
 </section>
 
 <div class="home-inner" id="restaurants">
-<nav class="chips" aria-label="Filter by cuisine">
-  <a class="chip {% if not cuisine %}active{% endif %}" href="{{ url_for('home', q=q, sort=sort) }}">All</a>
+<div class="filter-pills" aria-label="Quick filters">
+  <a class="filter-pill" href="#searchbar" data-focus-search>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg>
+    Filters</a>
+  <a class="filter-pill {% if veg_only %}active{% endif %}" aria-pressed="{{ 'true' if veg_only else 'false' }}"
+     href="{{ url_for('home', q=q, cuisine=cuisine, sort=sort, veg=None if veg_only else 1) }}#restaurants">
+    <span class="veg-dot" aria-hidden="true"></span>Pure Veg</a>
+  <a class="filter-pill" href="#cuisines">Cuisines
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></a>
+  {% if veg_only %}<span class="filter-note">Showing pure-veg restaurants only</span>{% endif %}
+</div>
+
+<section class="rail-section" aria-labelledby="inspiration-title">
+  <div class="rail-head">
+    <h2 class="rail-title" id="inspiration-title">Inspiration for your first order</h2>
+    <div class="rail-arrows">
+      <button type="button" class="rail-arrow" data-rail-prev aria-label="Scroll inspiration left">&#8249;</button>
+      <button type="button" class="rail-arrow" data-rail-next aria-label="Scroll inspiration right">&#8250;</button>
+    </div>
+  </div>
+  <div class="rail" data-rail>
+    {% for label, img in inspiration %}
+    <a class="dish-circle" href="{{ url_for('home', q=label, veg=1 if veg_only else None) }}#restaurants">
+      <span class="dish-img"><img src="{{ img }}" alt="{{ label }}" loading="lazy" onerror="this.remove()"></span>
+      <span class="dish-label">{{ label }}</span>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="rail-section" aria-labelledby="brands-title">
+  <div class="rail-head">
+    <h2 class="rail-title" id="brands-title">Top brands for you</h2>
+    <div class="rail-arrows">
+      <button type="button" class="rail-arrow" data-rail-prev aria-label="Scroll brands left">&#8249;</button>
+      <button type="button" class="rail-arrow" data-rail-next aria-label="Scroll brands right">&#8250;</button>
+    </div>
+  </div>
+  <div class="rail" data-rail>
+    {% for r in brands %}
+    <a class="brand-tile" href="{{ url_for('restaurant_page', restaurant_id=r.id) }}">
+      <span class="brand-logo {{ r.gradient }}">
+        {% if r.image_url %}<img src="{{ r.image_url }}" alt="{{ r.name }}" loading="lazy" onerror="this.remove()">{% endif %}
+        <span class="brand-initials">{{ r.initials }}</span>
+      </span>
+      <span class="brand-name">{{ r.name }}</span>
+      <span class="brand-time">{{ r.delivery_mins - 5 }}&ndash;{{ r.delivery_mins }} min</span>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+
+<nav class="chips" id="cuisines" aria-label="Filter by cuisine">
+  <a class="chip {% if not cuisine %}active{% endif %}" href="{{ url_for('home', q=q, sort=sort, veg=1 if veg_only else None) }}#restaurants">All</a>
   {% for c in cuisines %}
-  <a class="chip {% if cuisine == c %}active{% endif %}" href="{{ url_for('home', q=q, cuisine=c, sort=sort) }}">{{ c }}</a>
+  <a class="chip {% if cuisine == c %}active{% endif %}" href="{{ url_for('home', q=q, cuisine=c, sort=sort, veg=1 if veg_only else None) }}#restaurants">{{ c }}</a>
   {% endfor %}
 </nav>
 
-<h2 class="section-title">{{ restaurants|length }} restaurants near you</h2>
+<h2 class="section-title">Food Delivery Restaurants in Mangaluru</h2>
+<p class="section-sub">{{ restaurants|length }} restaurant{{ 's' if restaurants|length != 1 }} near you{% if q %} for &ldquo;{{ q }}&rdquo;{% endif %}</p>
 <div class="grid">
   {% for r in restaurants %}
   <a class="card restaurant-card" href="{{ url_for('restaurant_page', restaurant_id=r.id) }}">
