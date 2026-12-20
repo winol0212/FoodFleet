@@ -19,16 +19,17 @@
     </div>
     <p class="muted">{% for code, c in coupons.items() %}<strong>{{ code }}</strong>: {{ c.label }}<br>{% endfor %}</p>
     <button class="btn btn-block" type="submit">Place order &middot; &#8377;{{ bill.total }}</button>
+    <p class="secure-note">Demo checkout — no real payment is processed.</p>
   </form>
 
-  <div class="card bill-card">
+  <div class="card bill-card sticky">
     <h3>{{ restaurant.name }}</h3>
     {% for line in lines %}
     <p><span>{{ line.item.name }} &times; {{ line.qty }}</span><span>&#8377;{{ line.line_total }}</span></p>
     {% endfor %}
     <hr>
     <p><span>Item total</span><span>&#8377;{{ bill.subtotal }}</span></p>
-    <p><span>Delivery fee</span><span>{% if bill.delivery_fee %}&#8377;{{ bill.delivery_fee }}{% else %}FREE{% endif %}</span></p>
+    <p><span>Delivery fee</span><span>{% if bill.delivery_fee %}&#8377;{{ bill.delivery_fee }}{% else %}<span class="free-tag">FREE</span>{% endif %}</span></p>
     <p><span>GST (5%)</span><span>&#8377;{{ bill.gst }}</span></p>
     {% if bill.discount %}<p class="discount"><span>Coupon discount</span><span>-&#8377;{{ bill.discount }}</span></p>{% endif %}
     <p class="bill-total"><span>To pay</span><span>&#8377;{{ bill.total }}</span></p>

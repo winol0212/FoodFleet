@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}Admin — FoodFleet{% endblock %}
 {% block content %}
-<h1 class="section-title">Admin overview</h1>
+<div class="page-head"><h1 class="section-title">Admin overview</h1><p class="muted">Platform-wide users, restaurants, orders and revenue.</p></div>
 <div class="kpi-grid">
   <div class="card kpi"><span class="kpi-value">{{ stats.users }}</span><span class="kpi-label">Users</span></div>
   <div class="card kpi"><span class="kpi-value">{{ stats.restaurants }}</span><span class="kpi-label">Restaurants</span></div>

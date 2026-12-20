@@ -4,11 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}FoodFleet — Food Delivery Platform{% endblock %}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
 <header class="header">
-  <a class="logo" href="{{ url_for('home') }}">Food<span>Fleet</span></a>
+  <a class="logo" href="{{ url_for('home') }}"><span class="logo-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17h16"/><path d="M5 17a7 7 0 0 1 14 0"/><path d="M12 10V8"/><circle cx="12" cy="6.5" r="1.3" fill="currentColor" stroke="none"/><path d="M3 20h18"/></svg></span>Food<span>Fleet</span></a>
   <nav class="nav">
     <a href="{{ url_for('home') }}">Restaurants</a>
     {% if user %}
@@ -25,7 +28,7 @@
       <a href="{{ url_for('login') }}">Login</a>
       <a class="btn btn-small" href="{{ url_for('register') }}">Sign up</a>
     {% endif %}
-    <a class="cart-link" href="{{ url_for('cart_page') }}">Cart
+    <a class="cart-link" href="{{ url_for('cart_page') }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.6"/><circle cx="17" cy="20" r="1.6"/><path d="M2 3h3l2.6 12.4a1.5 1.5 0 0 0 1.5 1.1h7.9a1.5 1.5 0 0 0 1.5-1.2L20.5 7H6"/></svg>Cart
       {% if cart_count %}<span class="badge">{{ cart_count }}</span>{% endif %}
     </a>
   </nav>
@@ -41,8 +44,18 @@
 </main>
 
 <footer class="footer">
-  <p><strong>FoodFleet</strong> — a full-stack food delivery demo built with Flask, SQLAlchemy and SQLite.</p>
-  <p>Demo logins: customer@example.com / customer123 &nbsp;|&nbsp; owner@example.com / owner123 &nbsp;|&nbsp; admin@example.com / admin123</p>
+  <div class="footer-inner">
+    <div>
+      <span class="logo">Food<span>Fleet</span></span>
+      <p>A full-stack food delivery platform built with Flask, SQLAlchemy and SQLite — customer ordering, restaurant dashboards and admin analytics.</p>
+    </div>
+    <div>
+      <p><strong>Demo logins</strong></p>
+      <p class="demo-line">Customer: customer@example.com / customer123<br>
+      Owner: owner@example.com / owner123<br>
+      Admin: admin@example.com / admin123</p>
+    </div>
+  </div>
 </footer>
 <script src="{{ url_for('static', filename='app.js') }}"></script>
 {% block scripts %}{% endblock %}

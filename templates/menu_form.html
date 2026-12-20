@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}{{ 'Edit' if item else 'Add' }} Menu Item — FoodFleet{% endblock %}
 {% block content %}
-<div class="auth-card card wide">
+<div class="auth-card card wide plain">
   <h1>{{ 'Edit menu item' if item else 'Add menu item' }}</h1>
   <form method="post" class="form">
     {% if not item %}

@@ -1,6 +1,7 @@
 {% extends 'base.html' %}
 {% block content %}
 <section class="hero">
+  <span class="hero-eyebrow">Mangaluru &middot; Now delivering</span>
   <h1>Delicious food, delivered fast.</h1>
   <p>Order from Mangaluru's favourite kitchens — coastal curries, biryanis, pizzas and more.</p>
   <form class="searchbar" method="get" action="{{ url_for('home') }}">
@@ -18,7 +19,19 @@
     </select>
     <button class="btn" type="submit">Search</button>
   </form>
+  <div class="hero-stats">
+    <div><strong>{{ restaurants|length }}+</strong><span>Restaurants</span></div>
+    <div><strong>30 min</strong><span>Avg. delivery</span></div>
+    <div><strong>4.5 &#9733;</strong><span>Avg. rating</span></div>
+  </div>
 </section>
+
+<nav class="chips" aria-label="Filter by cuisine">
+  <a class="chip {% if not cuisine %}active{% endif %}" href="{{ url_for('home', q=q, sort=sort) }}">All</a>
+  {% for c in cuisines %}
+  <a class="chip {% if cuisine == c %}active{% endif %}" href="{{ url_for('home', q=q, cuisine=c, sort=sort) }}">{{ c }}</a>
+  {% endfor %}
+</nav>
 
 <h2 class="section-title">{{ restaurants|length }} restaurants near you</h2>
 <div class="grid">
@@ -34,7 +47,7 @@
         <span class="rating">{{ r.rating }} &#9733;</span>
       </div>
       <p class="muted">{{ r.cuisine }}</p>
-      <p class="meta">{{ r.area }} &nbsp;&middot;&nbsp; {{ r.delivery_mins }} mins &nbsp;&middot;&nbsp; &#8377;{{ r.cost_for_two }} for two</p>
+      <p class="meta"><span>{{ r.area }}</span><span class="sep">|</span><span>{{ r.delivery_mins }} mins</span><span class="sep">|</span><span>&#8377;{{ r.cost_for_two }} for two</span></p>
     </div>
   </a>
   {% else %}

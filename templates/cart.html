@@ -4,6 +4,7 @@
 <h1 class="section-title">Your cart</h1>
 {% if lines %}
 <p class="muted">Ordering from <strong>{{ restaurant.name }}</strong> ({{ restaurant.area }})</p>
+<div class="cart-layout">
 <div class="menu-list">
   {% for line in lines %}
   <div class="menu-item card">
@@ -28,10 +29,10 @@
   {% endfor %}
 </div>
 
-<div class="card bill-card">
+<div class="card bill-card sticky">
   <h3>Bill details</h3>
   <p><span>Item total</span><span>&#8377;{{ bill.subtotal }}</span></p>
-  <p><span>Delivery fee</span><span>{% if bill.delivery_fee %}&#8377;{{ bill.delivery_fee }}{% else %}FREE{% endif %}</span></p>
+  <p><span>Delivery fee</span><span>{% if bill.delivery_fee %}&#8377;{{ bill.delivery_fee }}{% else %}<span class="free-tag">FREE</span>{% endif %}</span></p>
   <p><span>GST (5%)</span><span>&#8377;{{ bill.gst }}</span></p>
   <p class="bill-total"><span>To pay</span><span>&#8377;{{ bill.total }}</span></p>
   <p class="muted">Coupons at checkout: {% for code, c in coupons.items() %}<strong>{{ code }}</strong> ({{ c.label }}){% if not loop.last %} &middot; {% endif %}{% endfor %}</p>
@@ -41,6 +42,8 @@
       <button class="btn btn-ghost" type="submit">Clear cart</button>
     </form>
   </div>
+  <p class="secure-note">Free delivery on orders above &#8377;499</p>
+</div>
 </div>
 {% else %}
 <p class="empty">Your cart is empty. <a href="{{ url_for('home') }}">Browse restaurants</a> to add something tasty.</p>

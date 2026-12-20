@@ -1,8 +1,8 @@
 {% extends 'base.html' %}
 {% block title %}Owner Dashboard — FoodFleet{% endblock %}
 {% block content %}
-<h1 class="section-title">Owner dashboard</h1>
-<p class="muted">Managing: {% for r in restaurants %}<strong>{{ r.name }}</strong>{% if not loop.last %}, {% endif %}{% endfor %}</p>
+<div class="page-head"><h1 class="section-title">Owner dashboard</h1>
+<p class="muted">Managing: {% for r in restaurants %}<strong>{{ r.name }}</strong>{% if not loop.last %}, {% endif %}{% endfor %}</p></div>
 
 <div class="kpi-grid">
   <div class="card kpi"><span class="kpi-value">{{ kpis.today_orders }}</span><span class="kpi-label">Orders today</span></div>
@@ -28,14 +28,14 @@ new Chart(document.getElementById('revenueChart'), {
   type: 'bar',
   data: { labels: {{ day_labels|tojson }},
           datasets: [{ label: 'Revenue (Rs.)', data: {{ revenue_series|tojson }},
-                       backgroundColor: '#f97316', borderRadius: 6 }] },
+                       backgroundColor: '#fc8019', borderRadius: 6 }] },
   options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
 });
 new Chart(document.getElementById('statusChart'), {
   type: 'doughnut',
   data: { labels: {{ status_labels|tojson }},
           datasets: [{ data: {{ status_values|tojson }},
-                       backgroundColor: ['#f59e0b', '#f97316', '#3b82f6', '#16a34a'] }] }
+                       backgroundColor: ['#f5a623', '#fc8019', '#3b82f6', '#1d9d55'] }] }
 });
 </script>
 {% endblock %}
