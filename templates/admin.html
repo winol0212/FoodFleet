@@ -1,0 +1,35 @@
+{% extends 'base.html' %}
+{% block title %}Admin — FoodFleet{% endblock %}
+{% block content %}
+<h1 class="section-title">Admin overview</h1>
+<div class="kpi-grid">
+  <div class="card kpi"><span class="kpi-value">{{ stats.users }}</span><span class="kpi-label">Users</span></div>
+  <div class="card kpi"><span class="kpi-value">{{ stats.restaurants }}</span><span class="kpi-label">Restaurants</span></div>
+  <div class="card kpi"><span class="kpi-value">{{ stats.orders }}</span><span class="kpi-label">Total orders</span></div>
+  <div class="card kpi"><span class="kpi-value">&#8377;{{ stats.revenue }}</span><span class="kpi-label">Gross revenue</span></div>
+</div>
+
+<h2 class="section-title">Restaurants</h2>
+<div class="card table-card">
+<table class="table">
+  <thead><tr><th>Name</th><th>Cuisine</th><th>Area</th><th>Rating</th><th>Owner</th><th>Status</th><th></th></tr></thead>
+  <tbody>
+  {% for r in restaurants %}
+    <tr>
+      <td><strong>{{ r.name }}</strong></td><td>{{ r.cuisine }}</td><td>{{ r.area }}</td>
+      <td>{{ r.rating }} &#9733;</td><td>{{ r.owner.name if r.owner else '-' }}</td>
+      <td><span class="status {{ 'status-delivered' if r.active else 'status-cancelled' }}">{{ 'Active' if r.active else 'Disabled' }}</span></td>
+      <td>
+        <form method="post" action="{{ url_for('admin_toggle_restaurant', restaurant_id=r.id) }}">
+          <button class="btn btn-small {{ 'btn-ghost' if r.active else '' }}" type="submit">{{ 'Disable' if r.active else 'Enable' }}</button>
+        </form>
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+
+<h2 class="section-title">Recent orders</h2>
+{% include '_order_table.html' %}
+{% endblock %}

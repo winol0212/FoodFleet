@@ -1,0 +1,59 @@
+{% extends 'base.html' %}
+{% block title %}My Orders — FoodFleet{% endblock %}
+{% block content %}
+<h1 class="section-title">My orders</h1>
+{% for order in orders %}
+<div class="card order-card">
+  <div class="card-row">
+    <h3>Order #{{ order.id }} &middot; {{ order.restaurant.name }}</h3>
+    <span class="status status-{{ order.status|lower|replace(' ', '-') }}">{{ order.status }}</span>
+  </div>
+  <p class="muted">{{ order.created_at.strftime('%d %b %Y, %I:%M %p') }} &middot; {{ order.payment_method }}
+    {% if order.coupon %}&middot; Coupon {{ order.coupon }}{% endif %}</p>
+  <p>{% for line in order.items %}{{ line.name }} &times; {{ line.qty }}{% if not loop.last %}, {% endif %}{% endfor %}</p>
+  <p class="muted">Deliver to: {{ order.address }}</p>
+
+  {% if order.status != 'Cancelled' %}
+  <div class="timeline">
+    {% for step in statuses %}
+    <div class="step {% if loop.index0 <= order.status_index %}done{% endif %}">
+      <span class="dot"></span><span class="step-label">{{ step }}</span>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <div class="card-row">
+    <strong>Total paid: &#8377;{{ order.total }}</strong>
+    <div class="actions">
+      <form method="post" action="{{ url_for('reorder', order_id=order.id) }}">
+        <button class="btn btn-outline btn-small" type="submit">Reorder</button>
+      </form>
+      {% if order.status == 'Placed' %}
+      <form method="post" action="{{ url_for('cancel_order', order_id=order.id) }}">
+        <button class="btn btn-ghost btn-small" type="submit">Cancel order</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if order.status == 'Delivered' %}
+    {% if order.review %}
+      <p class="review-done">Your review: <span class="rating">{{ order.review.rating }} &#9733;</span> {{ order.review.comment }}</p>
+    {% else %}
+      <form method="post" action="{{ url_for('review_order', order_id=order.id) }}" class="review-form">
+        <select name="rating">
+          <option value="5">5 stars</option><option value="4">4 stars</option>
+          <option value="3">3 stars</option><option value="2">2 stars</option>
+          <option value="1">1 star</option>
+        </select>
+        <input type="text" name="comment" placeholder="How was the food?">
+        <button class="btn btn-small" type="submit">Rate order</button>
+      </form>
+    {% endif %}
+  {% endif %}
+</div>
+{% else %}
+<p class="empty">No orders yet. <a href="{{ url_for('home') }}">Order something delicious</a>.</p>
+{% endfor %}
+{% endblock %}

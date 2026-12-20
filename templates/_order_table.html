@@ -1,0 +1,32 @@
+<div class="card table-card">
+<table class="table">
+  <thead><tr><th>Order</th><th>Restaurant</th><th>Customer</th><th>Items</th>
+  <th>Total</th><th>Status</th><th>Placed</th><th></th></tr></thead>
+  <tbody>
+  {% for order in orders %}
+    <tr>
+      <td>#{{ order.id }}</td>
+      <td>{{ order.restaurant.name }}</td>
+      <td>{{ order.user.name }}</td>
+      <td>{% for line in order.items %}{{ line.name }} &times;{{ line.qty }}{% if not loop.last %}, {% endif %}{% endfor %}</td>
+      <td>&#8377;{{ order.total }}</td>
+      <td><span class="status status-{{ order.status|lower|replace(' ', '-') }}">{{ order.status }}</span></td>
+      <td>{{ order.created_at.strftime('%d %b, %I:%M %p') }}</td>
+      <td>
+        {% if user and user.role == 'owner' and order.status in ['Placed', 'Preparing', 'On the way'] %}
+        <form method="post" action="{{ url_for('owner_advance', order_id=order.id) }}">
+          <button class="btn btn-small" type="submit">
+            {% if order.status == 'Placed' %}Start preparing
+            {% elif order.status == 'Preparing' %}Send out
+            {% else %}Mark delivered{% endif %}
+          </button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+  {% else %}
+    <tr><td colspan="8" class="muted">No orders yet.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>

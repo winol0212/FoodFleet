@@ -1,0 +1,44 @@
+{% extends 'base.html' %}
+{% block content %}
+<section class="hero">
+  <h1>Delicious food, delivered fast.</h1>
+  <p>Order from Mangaluru's favourite kitchens — coastal curries, biryanis, pizzas and more.</p>
+  <form class="searchbar" method="get" action="{{ url_for('home') }}">
+    <input type="text" name="q" value="{{ q }}" placeholder="Search restaurants, cuisines or areas">
+    <select name="cuisine">
+      <option value="">All cuisines</option>
+      {% for c in cuisines %}
+        <option value="{{ c }}" {% if cuisine == c %}selected{% endif %}>{{ c }}</option>
+      {% endfor %}
+    </select>
+    <select name="sort">
+      <option value="rating" {% if sort == 'rating' %}selected{% endif %}>Sort: Top rated</option>
+      <option value="time" {% if sort == 'time' %}selected{% endif %}>Sort: Fastest delivery</option>
+      <option value="cost" {% if sort == 'cost' %}selected{% endif %}>Sort: Cost for two</option>
+    </select>
+    <button class="btn" type="submit">Search</button>
+  </form>
+</section>
+
+<h2 class="section-title">{{ restaurants|length }} restaurants near you</h2>
+<div class="grid">
+  {% for r in restaurants %}
+  <a class="card restaurant-card" href="{{ url_for('restaurant_page', restaurant_id=r.id) }}">
+    <div class="card-banner {{ r.gradient }}">
+      <span class="initials">{{ r.initials }}</span>
+      <span class="banner-tag">{{ r.tagline }}</span>
+    </div>
+    <div class="card-body">
+      <div class="card-row">
+        <h3>{{ r.name }}</h3>
+        <span class="rating">{{ r.rating }} &#9733;</span>
+      </div>
+      <p class="muted">{{ r.cuisine }}</p>
+      <p class="meta">{{ r.area }} &nbsp;&middot;&nbsp; {{ r.delivery_mins }} mins &nbsp;&middot;&nbsp; &#8377;{{ r.cost_for_two }} for two</p>
+    </div>
+  </a>
+  {% else %}
+  <p class="empty">No restaurants match your search. Try another keyword.</p>
+  {% endfor %}
+</div>
+{% endblock %}

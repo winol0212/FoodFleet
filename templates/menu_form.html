@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{% block title %}{{ 'Edit' if item else 'Add' }} Menu Item — FoodFleet{% endblock %}
+{% block content %}
+<div class="auth-card card wide">
+  <h1>{{ 'Edit menu item' if item else 'Add menu item' }}</h1>
+  <form method="post" class="form">
+    {% if not item %}
+    <label>Restaurant
+      <select name="restaurant_id">
+        {% for r in restaurants %}<option value="{{ r.id }}">{{ r.name }}</option>{% endfor %}
+      </select>
+    </label>
+    {% endif %}
+    <label>Item name <input type="text" name="name" required value="{{ item.name if item else '' }}"></label>
+    <label>Description <input type="text" name="description" value="{{ item.description if item else '' }}"></label>
+    <label>Price (Rs.) <input type="number" name="price" min="1" required value="{{ item.price if item else '' }}"></label>
+    <label>Category <input type="text" name="category" value="{{ item.category if item else 'Main Course' }}"></label>
+    <label class="radio"><input type="checkbox" name="veg" {% if item and item.veg %}checked{% endif %}> Vegetarian</label>
+    <label class="radio"><input type="checkbox" name="popular" {% if item and item.popular %}checked{% endif %}> Bestseller</label>
+    <button class="btn btn-block" type="submit">{{ 'Save changes' if item else 'Add item' }}</button>
+  </form>
+  <p><a href="{{ url_for('owner_menu') }}">Back to menu</a></p>
+</div>
+{% endblock %}

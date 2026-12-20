@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% block title %}Checkout — FoodFleet{% endblock %}
+{% block content %}
+<h1 class="section-title">Checkout</h1>
+<div class="two-col">
+  <form method="post" class="card form">
+    <h3>Delivery details</h3>
+    <label>Delivery address
+      <textarea name="address" rows="3" required placeholder="House / flat, street, area, Mangaluru"></textarea>
+    </label>
+    <h3>Payment method</h3>
+    <label class="radio"><input type="radio" name="payment" value="COD" checked> Cash on Delivery</label>
+    <label class="radio"><input type="radio" name="payment" value="UPI"> UPI (demo)</label>
+    <label class="radio"><input type="radio" name="payment" value="Card"> Card (demo)</label>
+    <h3>Coupon</h3>
+    <div class="coupon-row">
+      <input type="text" name="coupon" value="{{ coupon }}" placeholder="Try WELCOME50 or FREEDEL">
+      <button class="btn btn-outline" type="submit" formmethod="get">Apply</button>
+    </div>
+    <p class="muted">{% for code, c in coupons.items() %}<strong>{{ code }}</strong>: {{ c.label }}<br>{% endfor %}</p>
+    <button class="btn btn-block" type="submit">Place order &middot; &#8377;{{ bill.total }}</button>
+  </form>
+
+  <div class="card bill-card">
+    <h3>{{ restaurant.name }}</h3>
+    {% for line in lines %}
+    <p><span>{{ line.item.name }} &times; {{ line.qty }}</span><span>&#8377;{{ line.line_total }}</span></p>
+    {% endfor %}
+    <hr>
+    <p><span>Item total</span><span>&#8377;{{ bill.subtotal }}</span></p>
+    <p><span>Delivery fee</span><span>{% if bill.delivery_fee %}&#8377;{{ bill.delivery_fee }}{% else %}FREE{% endif %}</span></p>
+    <p><span>GST (5%)</span><span>&#8377;{{ bill.gst }}</span></p>
+    {% if bill.discount %}<p class="discount"><span>Coupon discount</span><span>-&#8377;{{ bill.discount }}</span></p>{% endif %}
+    <p class="bill-total"><span>To pay</span><span>&#8377;{{ bill.total }}</span></p>
+  </div>
+</div>
+{% endblock %}

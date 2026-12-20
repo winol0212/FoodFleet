@@ -1,0 +1,48 @@
+{% extends 'base.html' %}
+{% block title %}Your Cart — FoodFleet{% endblock %}
+{% block content %}
+<h1 class="section-title">Your cart</h1>
+{% if lines %}
+<p class="muted">Ordering from <strong>{{ restaurant.name }}</strong> ({{ restaurant.area }})</p>
+<div class="menu-list">
+  {% for line in lines %}
+  <div class="menu-item card">
+    <div>
+      <p class="item-name">
+        <span class="veg-dot {{ 'veg' if line.item.veg else 'nonveg' }}"></span>
+        {{ line.item.name }}
+      </p>
+      <p class="muted">&#8377;{{ line.item.price }} each</p>
+    </div>
+    <div class="qty-controls">
+      <form method="post" action="{{ url_for('cart_update', item_id=line.item.id) }}">
+        <button name="action" value="dec" type="submit">-</button>
+      </form>
+      <span>{{ line.qty }}</span>
+      <form method="post" action="{{ url_for('cart_update', item_id=line.item.id) }}">
+        <button name="action" value="inc" type="submit">+</button>
+      </form>
+      <strong class="line-total">&#8377;{{ line.line_total }}</strong>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="card bill-card">
+  <h3>Bill details</h3>
+  <p><span>Item total</span><span>&#8377;{{ bill.subtotal }}</span></p>
+  <p><span>Delivery fee</span><span>{% if bill.delivery_fee %}&#8377;{{ bill.delivery_fee }}{% else %}FREE{% endif %}</span></p>
+  <p><span>GST (5%)</span><span>&#8377;{{ bill.gst }}</span></p>
+  <p class="bill-total"><span>To pay</span><span>&#8377;{{ bill.total }}</span></p>
+  <p class="muted">Coupons at checkout: {% for code, c in coupons.items() %}<strong>{{ code }}</strong> ({{ c.label }}){% if not loop.last %} &middot; {% endif %}{% endfor %}</p>
+  <div class="actions">
+    <a class="btn" href="{{ url_for('checkout') }}">Proceed to checkout</a>
+    <form method="post" action="{{ url_for('cart_clear') }}">
+      <button class="btn btn-ghost" type="submit">Clear cart</button>
+    </form>
+  </div>
+</div>
+{% else %}
+<p class="empty">Your cart is empty. <a href="{{ url_for('home') }}">Browse restaurants</a> to add something tasty.</p>
+{% endif %}
+{% endblock %}

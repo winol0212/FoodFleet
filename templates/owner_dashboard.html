@@ -1,0 +1,41 @@
+{% extends 'base.html' %}
+{% block title %}Owner Dashboard — FoodFleet{% endblock %}
+{% block content %}
+<h1 class="section-title">Owner dashboard</h1>
+<p class="muted">Managing: {% for r in restaurants %}<strong>{{ r.name }}</strong>{% if not loop.last %}, {% endif %}{% endfor %}</p>
+
+<div class="kpi-grid">
+  <div class="card kpi"><span class="kpi-value">{{ kpis.today_orders }}</span><span class="kpi-label">Orders today</span></div>
+  <div class="card kpi"><span class="kpi-value">&#8377;{{ kpis.revenue_today }}</span><span class="kpi-label">Revenue today</span></div>
+  <div class="card kpi"><span class="kpi-value">&#8377;{{ kpis.avg_value }}</span><span class="kpi-label">Avg order value</span></div>
+  <div class="card kpi"><span class="kpi-value">{{ kpis.pending }}</span><span class="kpi-label">Pending orders</span></div>
+</div>
+
+<div class="two-col">
+  <div class="card chart-card"><h3>Revenue — last 7 days</h3><canvas id="revenueChart"></canvas></div>
+  <div class="card chart-card"><h3>Orders by status</h3><canvas id="statusChart"></canvas></div>
+</div>
+
+<h2 class="section-title">Recent orders</h2>
+{% include '_order_table.html' %}
+<p><a class="btn btn-outline" href="{{ url_for('owner_orders') }}">View all orders</a>
+   <a class="btn btn-outline" href="{{ url_for('owner_menu') }}">Manage menu</a></p>
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+new Chart(document.getElementById('revenueChart'), {
+  type: 'bar',
+  data: { labels: {{ day_labels|tojson }},
+          datasets: [{ label: 'Revenue (Rs.)', data: {{ revenue_series|tojson }},
+                       backgroundColor: '#f97316', borderRadius: 6 }] },
+  options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+});
+new Chart(document.getElementById('statusChart'), {
+  type: 'doughnut',
+  data: { labels: {{ status_labels|tojson }},
+          datasets: [{ data: {{ status_values|tojson }},
+                       backgroundColor: ['#f59e0b', '#f97316', '#3b82f6', '#16a34a'] }] }
+});
+</script>
+{% endblock %}

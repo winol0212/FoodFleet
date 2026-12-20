@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% block title %}Manage Menu — FoodFleet{% endblock %}
+{% block content %}
+<div class="toolbar">
+  <h1 class="section-title">Manage menu</h1>
+  <a class="btn" href="{{ url_for('owner_menu_new') }}">+ Add item</a>
+</div>
+{% for restaurant in restaurants %}
+<h2 class="category-title">{{ restaurant.name }}</h2>
+<div class="menu-list">
+  {% for item in restaurant.items %}
+  <div class="menu-item card {% if not item.available %}unavailable{% endif %}">
+    <div>
+      <p class="item-name">
+        <span class="veg-dot {{ 'veg' if item.veg else 'nonveg' }}"></span>
+        {{ item.name }}
+        {% if item.popular %}<span class="popular">Bestseller</span>{% endif %}
+        {% if not item.available %}<span class="status status-cancelled">Unavailable</span>{% endif %}
+      </p>
+      <p class="muted">{{ item.category }} &middot; {{ item.description }}</p>
+      <p class="price">&#8377;{{ item.price }}</p>
+    </div>
+    <div class="actions">
+      <a class="btn btn-outline btn-small" href="{{ url_for('owner_menu_edit', item_id=item.id) }}">Edit</a>
+      <form method="post" action="{{ url_for('owner_menu_toggle', item_id=item.id) }}">
+        <button class="btn btn-ghost btn-small" type="submit">{{ 'Hide' if item.available else 'Show' }}</button>
+      </form>
+      <form method="post" action="{{ url_for('owner_menu_delete', item_id=item.id) }}"
+            onsubmit="return confirm('Delete {{ item.name }}?')">
+        <button class="btn btn-danger btn-small" type="submit">Delete</button>
+      </form>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endfor %}
+{% endblock %}
