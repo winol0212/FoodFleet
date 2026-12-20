@@ -8,6 +8,10 @@ The demo database seeds itself on first run: 6 Mangaluru-themed restaurants
 with full menus, demo accounts for every role, and a week of sample orders so
 the dashboards and charts look alive immediately.
 
+[![FoodFleet home page](docs/screenshot.jpg)](https://foodfleet-0ere.onrender.com)
+
+**▶ Live demo:** [https://foodfleet-0ere.onrender.com](https://foodfleet-0ere.onrender.com) *(free tier — the first load may take ~30–60 seconds to wake up)*
+
 ## Features
 
 ### Customer
