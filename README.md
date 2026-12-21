@@ -66,7 +66,8 @@ the dashboards and charts look alive immediately.
   reviews (SQLAlchemy ORM)
 - Idempotent seeding — safe to restart; works with both
   `gunicorn wsgi:app` and `gunicorn app:app`
-- No build step and no image assets: gradient restaurant cards rendered in CSS
+- No build step; restaurant and dish photos are URL-based (Unsplash),
+  so the repository stays text-only
 
 ## Tech stack
 
