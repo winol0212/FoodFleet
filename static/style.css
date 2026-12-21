@@ -108,6 +108,11 @@ a:hover { text-decoration: underline; }
 .footer p { margin-top: 8px; max-width: 520px; }
 .footer strong { color: #fff; }
 .footer .demo-line { color: #9a9cab; font-size: 13px; }
+.footer-bottom {
+  max-width: 1180px; margin: 26px auto 0; padding-top: 18px;
+  border-top: 1px solid rgba(255,255,255,.14); color: #9a9cab; font-size: 13.5px;
+  display: flex; flex-wrap: wrap; gap: 8px 28px; justify-content: space-between;
+}
 
 /* ---------- Buttons ---------- */
 .btn {
