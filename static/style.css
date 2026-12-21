@@ -1083,3 +1083,79 @@ html[data-theme="dark"] .flash-info { background: #1d2742; color: #b3c8f7; borde
   .not-found { padding: 36px 20px 34px; margin-top: 18px; }
   .not-found-actions .btn { flex: 1 1 100%; }
 }
+
+/* ============================================================
+   Responsive audit fixes (2026-12-21, second pass)
+   1. The cart-overflow rule `.menu-item > div:first-child`
+      also matched the dish photo (first child of a dish card),
+      so photos grew to ~560px on desktop / ~210px on phones
+      and squeezed dish names/descriptions into a narrow column.
+   2. The mobile `.container` padding also applied to
+      `.container-home`, insetting the full-screen video hero
+      by 14px on each side (white frame around the video).
+   3. Logged-in header wrapped to 140px (phones) / 167px
+      (tablet), overlapping the hero eyebrow and completely
+      covering the sticky menu toolbar (top: 58/66px) on scroll.
+   ============================================================ */
+:root { --header-h: 67px; }
+.menu-item.dish-card > .dish-photo { flex: 0 0 132px; }
+.toolbar { top: calc(var(--header-h) + 8px); }
+.home-inner { scroll-margin-top: calc(var(--header-h) + 10px); }
+#cuisines { scroll-margin-top: calc(var(--header-h) + 14px); }
+.toggle { white-space: nowrap; }
+/* Owner menu Edit/Hide/Delete: one column, equal widths */
+.menu-item > .actions { flex-direction: column; align-items: stretch; flex: none; margin-top: 0; }
+.menu-item > .actions form { display: flex; width: 100%; }
+.menu-item > .actions .btn { flex: 1; width: 100%; }
+
+@media (max-width: 1024px) {
+  :root { --header-h: 65px; }
+  /* Comfortable tap targets on touch screens (tablet + phone) */
+  .btn-small { min-height: 40px; padding-block: 9px; }
+  .qty-controls button { width: 40px; height: 40px; }
+  .dish-fav .fav-btn { width: 38px; height: 38px; }
+  .modal-close { width: 40px; height: 40px; }
+  .chip, .filter-pill { min-height: 40px; display: inline-flex; align-items: center; }
+  .header { flex-wrap: nowrap; gap: 10px; padding-inline: 16px; }
+  .nav { flex-wrap: nowrap; gap: 2px; }
+  .nav a { padding: 8px 9px; font-size: 14px; white-space: nowrap; }
+  .nav-user { display: none; }
+  .logo { font-size: 24px; white-space: nowrap; }
+  .logo-mark { width: 36px; height: 36px; }
+}
+@media (max-width: 680px) {
+  :root { --header-h: 107px; }
+  .container.container-home { padding: 0; }
+  /* Two compact rows: logo + theme + cart, then the page links.
+     `display: contents` lets the nav items join the header flex
+     layout so theme/cart sit beside the logo instead of wrapping
+     under it. The Restaurants link is hidden here because the
+     logo already links home; that keeps the links on one row. */
+  .header { flex-wrap: wrap; gap: 6px; padding: 10px 14px; }
+  .nav { display: contents; }
+  .header .logo { order: 1; }
+  .header .theme-toggle { order: 2; margin-left: auto; width: 40px; height: 40px; }
+  .header .cart-link { order: 3; }
+  .header .nav a:not(.cart-link) { order: 4; }
+  .header .nav a:first-child { display: none; }
+  .nav a {
+    display: inline-flex; align-items: center;
+    min-height: 40px; padding: 8px 7px; font-size: 14px;
+  }
+  body.home .flash { top: calc(var(--header-h) + 10px); }
+  .hero { padding-top: 134px; }
+  .menu-item.dish-card > .dish-photo { flex-basis: 104px; }
+  .toolbar { padding: 10px 14px; gap: 10px; }
+  .toolbar h2 { font-size: 19px; }
+  .spice-option span { padding-block: 13px; }
+  /* KPI cards: two per row instead of one full-width card each */
+  .kpi-grid { grid-template-columns: 1fr 1fr; gap: 12px; }
+  .kpi { padding: 16px; }
+  .kpi-value { font-size: 26px; }
+  /* Order card: total on its own line, actions share the next */
+  .order-card .card-row { flex-wrap: wrap; gap: 10px; }
+  .order-card .actions { flex: 1 1 100%; margin-top: 0; }
+  .order-card .actions form { display: flex; flex: 1; }
+  .order-card .actions .btn { flex: 1; }
+  .review-form select, .review-form input { min-height: 44px; }
+}
