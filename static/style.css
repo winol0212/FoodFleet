@@ -1159,3 +1159,7 @@ html[data-theme="dark"] .flash-info { background: #1d2742; color: #b3c8f7; borde
   .order-card .actions .btn { flex: 1; }
   .review-form select, .review-form input { min-height: 44px; }
 }
+@media (max-width: 400px) {
+  /* Owner nav has five links; tighten so they stay on one row at 360px */
+  .nav a { padding-inline: 5px; font-size: 13.5px; }
+}
