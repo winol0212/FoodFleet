@@ -98,6 +98,41 @@
   </div>
 </section>
 
+{% if recommendations %}
+<section class="rail-section rec-section" aria-labelledby="rec-title">
+  <div class="rail-head">
+    <div>
+      <h2 class="rail-title" id="rec-title">Recommended for you</h2>
+      <p class="section-sub rec-sub">{% if personalised %}Based on your past orders{% else %}Popular dishes near you{% endif %}</p>
+    </div>
+  </div>
+  <div class="rec-grid">
+    {% for item in recommendations %}
+    <div class="card rec-card">
+      <a class="rec-link" href="{{ url_for('restaurant_page', restaurant_id=item.restaurant_id) }}">
+        <span class="rec-img {{ item.restaurant.gradient }}">
+          {% if item.image_url %}<img src="{{ item.image_url }}" alt="{{ item.name }}" loading="lazy" onerror="this.remove()">{% endif %}
+        </span>
+        <span class="rec-body">
+          <strong>{{ item.name }}</strong>
+          <span class="muted">{{ item.restaurant.name }} &middot; {{ item.restaurant.rating }} &#9733;</span>
+          <span class="price">&#8377;{{ item.price }}</span>
+        </span>
+      </a>
+      <form method="post" class="fav-form rec-fav"
+            action="{{ url_for('toggle_favourite_dish', item_id=item.id) }}">
+        <button type="submit" class="fav-btn {% if item.id in fav_dish_ids %}active{% endif %}"
+                aria-label="{{ 'Remove' if item.id in fav_dish_ids else 'Add' }} {{ item.name }} {{ 'from' if item.id in fav_dish_ids else 'to' }} favourites"
+                aria-pressed="{{ 'true' if item.id in fav_dish_ids else 'false' }}">
+          <svg viewBox="0 0 24 24" fill="{{ 'currentColor' if item.id in fav_dish_ids else 'none' }}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 12.6 12 20l-7.5-7.4A5 5 0 1 1 12 6.2a5 5 0 1 1 7.5 6.4Z"/></svg>
+        </button>
+      </form>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
 <nav class="chips" id="cuisines" aria-label="Filter by cuisine">
   <a class="chip {% if not cuisine %}active{% endif %}" href="{{ url_for('home', q=q, sort=sort, veg=1 if veg_only else None) }}#restaurants">All</a>
   {% for c in cuisines %}
@@ -109,7 +144,8 @@
 <p class="section-sub">{{ restaurants|length }} restaurant{{ 's' if restaurants|length != 1 }} near you{% if q %} for &ldquo;{{ q }}&rdquo;{% endif %}</p>
 <div class="grid">
   {% for r in restaurants %}
-  <a class="card restaurant-card" href="{{ url_for('restaurant_page', restaurant_id=r.id) }}">
+  <div class="card restaurant-card">
+  <a class="restaurant-link" href="{{ url_for('restaurant_page', restaurant_id=r.id) }}">
     <div class="card-banner {{ r.gradient }}">
       {% if r.image_url %}<img class="banner-img" src="{{ r.image_url }}" alt="{{ r.name }} — {{ r.cuisine }}" loading="lazy" onerror="this.remove()">{% endif %}
       <span class="banner-shade"></span>
@@ -124,6 +160,15 @@
       <p class="meta"><span>{{ r.area }}</span><span class="sep">|</span><span>{{ r.delivery_mins }} mins</span><span class="sep">|</span><span>&#8377;{{ r.cost_for_two }} for two</span></p>
     </div>
   </a>
+  <form method="post" class="fav-form card-fav"
+        action="{{ url_for('toggle_favourite_restaurant', restaurant_id=r.id) }}">
+    <button type="submit" class="fav-btn {% if r.id in fav_restaurant_ids %}active{% endif %}"
+            aria-label="{{ 'Remove' if r.id in fav_restaurant_ids else 'Add' }} {{ r.name }} {{ 'from' if r.id in fav_restaurant_ids else 'to' }} favourites"
+            aria-pressed="{{ 'true' if r.id in fav_restaurant_ids else 'false' }}">
+      <svg viewBox="0 0 24 24" fill="{{ 'currentColor' if r.id in fav_restaurant_ids else 'none' }}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 12.6 12 20l-7.5-7.4A5 5 0 1 1 12 6.2a5 5 0 1 1 7.5 6.4Z"/></svg>
+    </button>
+  </form>
+  </div>
   {% else %}
   <p class="empty">No restaurants match your search. Try another keyword.</p>
   {% endfor %}

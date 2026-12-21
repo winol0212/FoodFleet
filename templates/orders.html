@@ -10,7 +10,7 @@
   </div>
   <p class="muted">{{ order.created_at.strftime('%d %b %Y, %I:%M %p') }} &middot; {{ order.payment_method }}
     {% if order.coupon %}&middot; Coupon {{ order.coupon }}{% endif %}</p>
-  <p class="order-items">{% for line in order.items %}{{ line.name }} &times; {{ line.qty }}{% if not loop.last %}, {% endif %}{% endfor %}</p>
+  <p class="order-items">{% for line in order.items %}{{ line.name }} &times; {{ line.qty }}{% if line.customization %} <span class="customization">({{ line.customization }})</span>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</p>
   <p class="muted">Deliver to: {{ order.address }}</p>
 
   {% if order.status != 'Cancelled' %}
@@ -26,6 +26,9 @@
   <div class="card-row">
     <strong>Total paid: &#8377;{{ order.total }}</strong>
     <div class="actions">
+      {% if order.status != 'Cancelled' %}
+      <a class="btn btn-small" href="{{ url_for('track_order', order_id=order.id) }}">Track order</a>
+      {% endif %}
       <form method="post" action="{{ url_for('reorder', order_id=order.id) }}">
         <button class="btn btn-outline btn-small" type="submit">Reorder</button>
       </form>

@@ -16,6 +16,14 @@
 
 <div class="toolbar">
   <h2>Menu</h2>
+  <form method="post" class="fav-form"
+        action="{{ url_for('toggle_favourite_restaurant', restaurant_id=restaurant.id) }}">
+    <button type="submit" class="btn btn-ghost btn-small fav-text-btn {% if restaurant.id in fav_restaurant_ids %}active{% endif %}"
+            aria-pressed="{{ 'true' if restaurant.id in fav_restaurant_ids else 'false' }}">
+      <svg viewBox="0 0 24 24" fill="{{ 'currentColor' if restaurant.id in fav_restaurant_ids else 'none' }}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 12.6 12 20l-7.5-7.4A5 5 0 1 1 12 6.2a5 5 0 1 1 7.5 6.4Z"/></svg>
+      {{ 'Favourited' if restaurant.id in fav_restaurant_ids else 'Favourite' }}
+    </button>
+  </form>
   <form method="get">
     <label class="toggle">
       <input type="checkbox" name="veg" value="1" {% if veg_only %}checked{% endif %} onchange="this.form.submit()">
@@ -28,8 +36,19 @@
 <h3 class="category-title">{{ category }}</h3>
 <div class="menu-list">
   {% for item in items %}
-  <div class="menu-item card">
-    <div>
+  <div class="menu-item card dish-card">
+    <div class="dish-photo {{ restaurant.gradient }}">
+      {% if item.image_url %}<img src="{{ item.image_url }}" alt="{{ item.name }}" loading="lazy" onerror="this.remove()">{% endif %}
+      <form method="post" class="fav-form dish-fav"
+            action="{{ url_for('toggle_favourite_dish', item_id=item.id) }}">
+        <button type="submit" class="fav-btn {% if item.id in fav_dish_ids %}active{% endif %}"
+                aria-label="{{ 'Remove' if item.id in fav_dish_ids else 'Add' }} {{ item.name }} {{ 'from' if item.id in fav_dish_ids else 'to' }} favourites"
+                aria-pressed="{{ 'true' if item.id in fav_dish_ids else 'false' }}">
+          <svg viewBox="0 0 24 24" fill="{{ 'currentColor' if item.id in fav_dish_ids else 'none' }}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 12.6 12 20l-7.5-7.4A5 5 0 1 1 12 6.2a5 5 0 1 1 7.5 6.4Z"/></svg>
+        </button>
+      </form>
+    </div>
+    <div class="dish-info">
       <p class="item-name">
         <span class="veg-dot {{ 'veg' if item.veg else 'nonveg' }}" title="{{ 'Veg' if item.veg else 'Non-veg' }}"></span>
         {{ item.name }}
@@ -38,9 +57,62 @@
       <p class="muted">{{ item.description }}</p>
       <p class="price">&#8377;{{ item.price }}</p>
     </div>
-    <form method="post" action="{{ url_for('cart_add', item_id=item.id) }}">
-      <button class="btn btn-outline add-btn" type="submit">ADD +</button>
-    </form>
+    <div class="dish-actions">
+      <form method="post" action="{{ url_for('cart_add', item_id=item.id) }}">
+        <button class="btn btn-outline add-btn" type="submit">ADD +</button>
+      </form>
+      <button type="button" class="btn btn-ghost btn-small customize-btn"
+              data-customize="{{ item.id }}">Customize</button>
+    </div>
+
+    <div class="modal-backdrop" id="customize-{{ item.id }}" hidden>
+      <div class="modal card" role="dialog" aria-modal="true"
+           aria-labelledby="customize-title-{{ item.id }}">
+        <button type="button" class="modal-close" data-close
+                aria-label="Close">&times;</button>
+        {% if item.image_url %}<img class="modal-img" src="{{ item.image_url }}" alt="{{ item.name }}" loading="lazy" onerror="this.remove()">{% endif %}
+        <h3 id="customize-title-{{ item.id }}">{{ item.name }}</h3>
+        <p class="muted">{{ item.description }}</p>
+        <form method="post" action="{{ url_for('cart_add', item_id=item.id) }}"
+              class="customize-form" data-base-price="{{ item.price }}">
+          {% if spice_applies(item) %}
+          <fieldset>
+            <legend>Spice level</legend>
+            <div class="spice-row">
+              {% for level in ['Mild', 'Medium', 'Hot'] %}
+              <label class="spice-option">
+                <input type="radio" name="spice" value="{{ level }}"
+                       {% if level == 'Medium' %}checked{% endif %}>
+                <span>{{ level }}</span>
+              </label>
+              {% endfor %}
+            </div>
+          </fieldset>
+          {% endif %}
+          <fieldset>
+            <legend>Extras</legend>
+            {% for addon in addons_for(item) %}
+            <label class="addon-row">
+              <span><input type="checkbox" name="addons" value="{{ addon.key }}"
+                           data-addon-price="{{ addon.price }}">
+                {{ addon.label }}</span>
+              <span class="addon-price">+&#8377;{{ addon.price }}</span>
+            </label>
+            {% endfor %}
+          </fieldset>
+          <div class="customize-foot">
+            <label class="qty-label">Qty
+              <select name="qty">
+                {% for n in range(1, 6) %}<option value="{{ n }}">{{ n }}</option>{% endfor %}
+              </select>
+            </label>
+            <button class="btn" type="submit">
+              Add to cart &middot; &#8377;<span class="customize-total">{{ item.price }}</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
   </div>
   {% endfor %}
 </div>

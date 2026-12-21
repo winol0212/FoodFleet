@@ -8,7 +8,7 @@
       <td>#{{ order.id }}</td>
       <td>{{ order.restaurant.name }}</td>
       <td>{{ order.user.name }}</td>
-      <td>{% for line in order.items %}{{ line.name }} &times;{{ line.qty }}{% if not loop.last %}, {% endif %}{% endfor %}</td>
+      <td>{% for line in order.items %}{{ line.name }} &times;{{ line.qty }}{% if line.customization %} <span class="customization">({{ line.customization }})</span>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</td>
       <td>&#8377;{{ order.total }}</td>
       <td><span class="status status-{{ order.status|lower|replace(' ', '-') }}">{{ order.status }}</span></td>
       <td>{{ order.created_at.strftime('%d %b, %I:%M %p') }}</td>

@@ -1,0 +1,12 @@
+{% extends 'base.html' %}
+{% block title %}Offline — FoodFleet{% endblock %}
+{% block content %}
+<div class="empty offline-card">
+  <h1 class="section-title">You are offline</h1>
+  <p>FoodFleet needs an internet connection to show restaurants and place
+     orders. Check your connection and try again.</p>
+  <p class="actions offline-actions">
+    <a class="btn" href="{{ url_for('home') }}">Try again</a>
+  </p>
+</div>
+{% endblock %}

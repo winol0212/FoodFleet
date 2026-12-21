@@ -19,6 +19,15 @@ the dashboards and charts look alive immediately.
   delivery time, cost for two)
 - Restaurant menus grouped by category, veg/non-veg indicators, bestseller
   badges, and a veg-only toggle
+- A photo for every dish, plus a Customize option per dish: extras/add-ons
+  with prices (extra cheese, add egg, extra paneer, ...) and spice level.
+  Customized prices flow through cart, checkout and the stored order;
+  the same dish with different options is a separate cart line
+- Favourite restaurants and dishes (heart buttons, saved per user) with a
+  Favourites page, and a "Recommended for you" home section based on past
+  orders (popular dishes for guests/new customers)
+- Profile page with saved addresses (Home/Work/Other, default address)
+  that can be picked at checkout, or type a new address as before
 - Session cart with quantity controls and a single-restaurant rule
 - Checkout with address, payment method (COD / UPI / Card demo), delivery fee,
   5% GST, and coupon codes:
@@ -27,11 +36,16 @@ the dashboards and charts look alive immediately.
 - My Orders with a live status timeline
   (Placed → Preparing → On the way → Delivered), cancel while Placed,
   reorder, and rate/review delivered orders
+- Live order tracking page per order: map-style route with a moving
+  delivery-partner marker, ETA countdown, partner details, and status
+  polling so owner updates appear without refreshing
 
 ### Restaurant owner
 - Dashboard with KPI cards (today's orders, revenue, average order value,
   pending orders)
-- Chart.js charts: revenue over the last 7 days, orders by status
+- Chart.js charts: revenue over the last 7 days, orders by status,
+  peak order hours, plus a top-selling dishes list
+- Downloadable CSV sales report (only the owner's restaurants' orders)
 - Menu management: add, edit, delete, and toggle item availability
 - Incoming orders with one-click status advancement that customers see live
 
@@ -40,8 +54,14 @@ the dashboards and charts look alive immediately.
 - Enable/disable restaurants, view recent orders across the platform
 
 ### Engineering
+- Dark mode toggle (persisted, respects the system theme initially) and
+  PWA support: web manifest, SVG icon and a service worker with an
+  offline fallback page, so the app is installable
 - Session authentication with hashed passwords (Werkzeug) and role-based
   access control (customer / owner / admin)
+- Older demo databases upgrade themselves on startup: new tables are
+  created and new columns (dish photos, order customization) are added
+  with idempotent ALTER TABLE + backfill
 - Relational schema: users, restaurants, menu items, orders, order items,
   reviews (SQLAlchemy ORM)
 - Idempotent seeding — safe to restart; works with both
@@ -97,7 +117,11 @@ FoodFleet/
 ├── wsgi.py                 # production entry point
 ├── requirements.txt
 ├── templates/
-│   ├── base.html           # layout, sticky header, cart badge
+│   ├── base.html           # layout, sticky header, cart badge, dark mode
+│   ├── track.html          # live order tracking map + ETA
+│   ├── favourites.html     # favourite restaurants and dishes
+│   ├── profile.html        # profile + saved addresses
+│   ├── offline.html        # PWA offline fallback
 │   ├── home.html           # restaurant listing + search/filter/sort
 │   ├── restaurant.html     # menu with veg toggle and reviews
 │   ├── cart.html           # cart and bill details
@@ -110,8 +134,11 @@ FoodFleet/
 │   ├── admin.html          # platform overview
 │   └── auth.html           # login / register
 └── static/
-    ├── style.css           # orange/red food-app theme, responsive
-    └── app.js              # flash message auto-dismiss
+    ├── style.css           # orange/red theme, dark mode, responsive
+    ├── app.js              # flash messages, theme toggle, customize modal
+    ├── manifest.webmanifest# PWA manifest (served at /manifest.webmanifest)
+    ├── sw.js               # service worker (served at /sw.js)
+    └── icon.svg            # app icon
 ```
 
 ## Author

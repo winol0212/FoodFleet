@@ -1,0 +1,71 @@
+{% extends 'base.html' %}
+{% block title %}Favourites — FoodFleet{% endblock %}
+{% block content %}
+<h1 class="section-title">Your favourites</h1>
+
+<h2 class="category-title">Restaurants</h2>
+<div class="grid">
+  {% for r in restaurants %}
+  <div class="card restaurant-card">
+    <a class="restaurant-link" href="{{ url_for('restaurant_page', restaurant_id=r.id) }}">
+      <div class="card-banner {{ r.gradient }}">
+        {% if r.image_url %}<img class="banner-img" src="{{ r.image_url }}" alt="{{ r.name }} — {{ r.cuisine }}" loading="lazy" onerror="this.remove()">{% endif %}
+        <span class="banner-shade"></span>
+        <span class="banner-tag">{{ r.tagline }}</span>
+        <span class="rating banner-rating">{{ r.rating }} &#9733;</span>
+      </div>
+      <div class="card-body">
+        <h3>{{ r.name }}</h3>
+        <p class="muted">{{ r.cuisine }}</p>
+        <p class="meta"><span>{{ r.area }}</span><span class="sep">|</span><span>{{ r.delivery_mins }} mins</span><span class="sep">|</span><span>&#8377;{{ r.cost_for_two }} for two</span></p>
+      </div>
+    </a>
+    <form method="post" class="fav-form card-fav"
+          action="{{ url_for('toggle_favourite_restaurant', restaurant_id=r.id) }}">
+      <button type="submit" class="fav-btn active"
+              aria-label="Remove {{ r.name }} from favourites" aria-pressed="true">
+        <svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 12.6 12 20l-7.5-7.4A5 5 0 1 1 12 6.2a5 5 0 1 1 7.5 6.4Z"/></svg>
+      </button>
+    </form>
+  </div>
+  {% else %}
+  <p class="empty">No favourite restaurants yet. Tap the heart on any
+    restaurant to save it here. <a href="{{ url_for('home') }}">Browse restaurants</a></p>
+  {% endfor %}
+</div>
+
+<h2 class="category-title">Dishes</h2>
+<div class="menu-list">
+  {% for item in dishes %}
+  <div class="menu-item card dish-card">
+    <div class="dish-photo {{ item.restaurant.gradient }}">
+      {% if item.image_url %}<img src="{{ item.image_url }}" alt="{{ item.name }}" loading="lazy" onerror="this.remove()">{% endif %}
+      <form method="post" class="fav-form dish-fav"
+            action="{{ url_for('toggle_favourite_dish', item_id=item.id) }}">
+        <button type="submit" class="fav-btn active"
+                aria-label="Remove {{ item.name }} from favourites" aria-pressed="true">
+          <svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 12.6 12 20l-7.5-7.4A5 5 0 1 1 12 6.2a5 5 0 1 1 7.5 6.4Z"/></svg>
+        </button>
+      </form>
+    </div>
+    <div class="dish-info">
+      <p class="item-name">
+        <span class="veg-dot {{ 'veg' if item.veg else 'nonveg' }}"></span>
+        {{ item.name }}
+        {% if item.popular %}<span class="popular">Bestseller</span>{% endif %}
+      </p>
+      <p class="muted">{{ item.restaurant.name }} &middot; {{ item.description }}</p>
+      <p class="price">&#8377;{{ item.price }}</p>
+    </div>
+    <div class="dish-actions">
+      <form method="post" action="{{ url_for('cart_add', item_id=item.id) }}">
+        <button class="btn btn-outline add-btn" type="submit">ADD +</button>
+      </form>
+      <a class="btn btn-ghost btn-small" href="{{ url_for('restaurant_page', restaurant_id=item.restaurant_id) }}">View menu</a>
+    </div>
+  </div>
+  {% else %}
+  <p class="empty">No favourite dishes yet. Tap the heart on any dish to save it here.</p>
+  {% endfor %}
+</div>
+{% endblock %}

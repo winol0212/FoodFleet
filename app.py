@@ -4,13 +4,17 @@ Full-stack demo application built with Flask + SQLAlchemy + SQLite.
 Roles: customer, restaurant owner, admin. The demo database is seeded
 automatically on first run (restaurants, menus, users, sample orders).
 """
+import csv
+import io
 import os
 import random
+from collections import Counter
 from datetime import datetime, timedelta
 from functools import wraps
 
-from flask import (Flask, abort, flash, redirect, render_template, request,
-                   session, url_for)
+from flask import (Flask, Response, abort, flash, jsonify, redirect,
+                   render_template, request, send_from_directory, session,
+                   url_for)
 from flask_sqlalchemy import SQLAlchemy
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -84,6 +88,7 @@ class MenuItem(db.Model):
     veg = db.Column(db.Boolean, default=True)
     popular = db.Column(db.Boolean, default=False)
     available = db.Column(db.Boolean, default=True)
+    image_url = db.Column(db.String(500), default='')
 
 
 class Order(db.Model):
@@ -119,6 +124,36 @@ class OrderItem(db.Model):
     name = db.Column(db.String(100), nullable=False)
     price = db.Column(db.Integer, nullable=False)
     qty = db.Column(db.Integer, default=1)
+    customization = db.Column(db.String(300), default='')
+
+
+class FavouriteRestaurant(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    restaurant_id = db.Column(db.Integer, db.ForeignKey('restaurant.id'),
+                              nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    __table_args__ = (db.UniqueConstraint('user_id', 'restaurant_id'),)
+    restaurant = db.relationship('Restaurant')
+
+
+class FavouriteDish(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    menu_item_id = db.Column(db.Integer, db.ForeignKey('menu_item.id'),
+                             nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    __table_args__ = (db.UniqueConstraint('user_id', 'menu_item_id'),)
+    item = db.relationship('MenuItem')
+
+
+class SavedAddress(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    label = db.Column(db.String(30), default='Home')
+    address = db.Column(db.String(260), nullable=False)
+    is_default = db.Column(db.Boolean, default=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
 
 class Review(db.Model):
@@ -140,9 +175,18 @@ def current_user():
 
 @app.context_processor
 def inject_globals():
-    cart = session.get('cart', {})
-    return {'user': current_user(),
-            'cart_count': sum(cart.get('items', {}).values())}
+    user = current_user()
+    fav_restaurants, fav_dishes = set(), set()
+    if user:
+        fav_restaurants = {f.restaurant_id for f in
+                           FavouriteRestaurant.query.filter_by(
+                               user_id=user.id).all()}
+        fav_dishes = {f.menu_item_id for f in
+                      FavouriteDish.query.filter_by(user_id=user.id).all()}
+    return {'user': user, 'cart_count': cart_count(),
+            'fav_restaurant_ids': fav_restaurants,
+            'fav_dish_ids': fav_dishes, 'addons_for': addons_for,
+            'spice_applies': spice_applies}
 
 
 def login_required(role=None):
@@ -165,15 +209,34 @@ def get_cart():
     return session.setdefault('cart', {'restaurant_id': None, 'items': {}})
 
 
+def _line_qty(value):
+    """Cart lines are dicts; very old sessions stored a plain qty int."""
+    return value.get('qty', 0) if isinstance(value, dict) else value
+
+
+def cart_count():
+    cart = session.get('cart', {})
+    return sum(_line_qty(v) for v in cart.get('items', {}).values())
+
+
 def cart_details():
     cart = get_cart()
     lines, subtotal = [], 0
-    for item_id, qty in cart['items'].items():
-        item = db.session.get(MenuItem, int(item_id))
+    for key, value in cart['items'].items():
+        if isinstance(value, dict):
+            item_id, qty = value.get('item_id'), value.get('qty', 0)
+            customization = value.get('customization', '')
+            unit_price = value.get('unit_price')
+        else:  # legacy session format: {item_id: qty}
+            item_id, qty, customization, unit_price = key, value, '', None
+        item = db.session.get(MenuItem, int(item_id)) if item_id else None
         if item and qty > 0:
-            lines.append({'item': item, 'qty': qty,
-                          'line_total': item.price * qty})
-            subtotal += item.price * qty
+            price = unit_price if unit_price is not None else item.price
+            lines.append({'key': key, 'item': item, 'qty': qty,
+                          'unit_price': price,
+                          'customization': customization,
+                          'line_total': price * qty})
+            subtotal += price * qty
     restaurant = (db.session.get(Restaurant, cart['restaurant_id'])
                   if cart.get('restaurant_id') else None)
     return lines, subtotal, restaurant
@@ -192,6 +255,114 @@ def bill(subtotal, coupon_code=''):
     total = max(subtotal + delivery + gst - discount, 0)
     return {'subtotal': subtotal, 'delivery_fee': delivery, 'gst': gst,
             'discount': discount, 'total': total}
+
+
+
+# ------------------------------------------------- dish photos & add-ons
+# All URLs verified to return 200 image/jpeg from images.unsplash.com
+# with a cross-origin Referer (checked 2026-12-21).
+def _unsplash(photo_id):
+    return ('https://images.unsplash.com/' + photo_id +
+            '?auto=format&fit=crop&w=600&q=80')
+
+
+DISH_IMAGES = [
+    (('ghee roast', 'chicken 65', 'chilli chicken'), 'photo-1569058242253-92a9c755a0ec'),
+    (('wings',), 'photo-1603360946369-dc9bb6258143'),
+    (('prawn', 'bangude', 'mackerel', 'fish'), 'photo-1615141982883-c7ad0e69fd62'),
+    (('thali', 'meals'), 'photo-1546833999-b9f581a1996d'),
+    (('neer dosa',), 'photo-1589301760014-d929f3979dbc'),
+    (('dosa',), 'photo-1668236543090-82eba5ee5976'),
+    (('idli', 'pongal'), 'photo-1630383249896-424e482df921'),
+    (('biryani',), 'photo-1563379091339-03b21ab4a4f8'),
+    (('paneer',), 'photo-1631452180519-c014fe946bc7'),
+    (('butter chicken', 'gassi', 'curry'), 'photo-1585937421612-70a008356fbe'),
+    (('pizza',), 'photo-1513104890138-7c749659a591'),
+    (('pasta',), 'photo-1473093295043-cdd812d0e601'),
+    (('naan', 'breadstick', 'garlic bread'), 'photo-1509440159596-0249088772ff'),
+    (('noodle',), 'photo-1585032226651-759b368d7246'),
+    (('fried rice', 'bisi bele'), 'photo-1603133872878-684f208fb84b'),
+    (('momo',), 'photo-1496116218417-1a781b1c416c'),
+    (('manchurian', 'spring roll'), 'photo-1606525437679-037aca74a3e9'),
+    (('soup',), 'photo-1547592166-23ac45744acd'),
+    (('burger',), 'photo-1568901346375-23c9450c58cd'),
+    (('fries',), 'photo-1541592106381-b31e9677c0e5'),
+    (('coffee',), 'photo-1509042239860-f550ce710b93'),
+    (('shake', 'sol kadhi'), 'photo-1572490122747-3968b75cc699'),
+    (('ice cream', 'gadbad'), 'photo-1563805042-7684c019e1cb'),
+    (('lava cake', 'cake'), 'photo-1578985545062-69928b1d9587'),
+    (('kesari', 'meetha'), 'photo-1551024506-0bccd828d307'),
+]
+CATEGORY_IMAGES = {
+    'Starters': 'photo-1569058242253-92a9c755a0ec',
+    'Main Course': 'photo-1565557623262-b51c2513a641',
+    'Breakfast': 'photo-1668236543090-82eba5ee5976',
+    'Biryani': 'photo-1563379091339-03b21ab4a4f8',
+    'Pizza': 'photo-1565299624946-b28f40a0ae38',
+    'Pasta': 'photo-1621996346565-e3dbc646d9a9',
+    'Breads': 'photo-1509440159596-0249088772ff',
+    'Noodles': 'photo-1585032226651-759b368d7246',
+    'Rice': 'photo-1512058564366-18510be2db19',
+    'Soups': 'photo-1547592180-85f173990554',
+    'Burgers': 'photo-1550547660-d9450f859349',
+    'Sides': 'photo-1541592106381-b31e9677c0e5',
+    'Beverages': 'photo-1509042239860-f550ce710b93',
+    'Desserts': 'photo-1551024506-0bccd828d307',
+}
+
+
+def dish_image_url(name, category=''):
+    lowered = (name or '').lower()
+    for keywords, photo_id in DISH_IMAGES:
+        if any(k in lowered for k in keywords):
+            return _unsplash(photo_id)
+    return _unsplash(CATEGORY_IMAGES.get(
+        category, 'photo-1546069901-ba9599a7e63c'))
+
+
+ADDON_CATALOG = {
+    'extra_cheese': ('Extra cheese', 40),
+    'extra_sauce': ('Extra sauce / dip', 20),
+    'extra_butter': ('Extra butter', 25),
+    'add_egg': ('Add egg', 30),
+    'extra_chicken': ('Extra chicken', 80),
+    'extra_paneer': ('Extra paneer', 60),
+    'extra_raita': ('Extra raita', 20),
+    'extra_icecream': ('Extra ice cream scoop', 50),
+    'large_size': ('Make it large', 40),
+}
+SPICE_LEVELS = ['Mild', 'Medium', 'Hot']
+
+
+def addons_for(item):
+    """Sensible extras for a dish, based on its category and veg flag."""
+    category = item.category or ''
+    if category in ('Pizza', 'Pasta', 'Burgers'):
+        keys = ['extra_cheese', 'extra_sauce']
+    elif category in ('Biryani', 'Rice', 'Noodles'):
+        keys = ['extra_raita' if category == 'Biryani' else 'extra_sauce']
+        keys.append('extra_paneer' if item.veg else 'add_egg')
+        if not item.veg:
+            keys.append('extra_chicken')
+    elif category in ('Main Course',):
+        keys = ['extra_paneer' if item.veg else 'extra_chicken',
+                'extra_butter']
+    elif category in ('Starters', 'Sides'):
+        keys = ['extra_sauce', 'extra_cheese']
+    elif category in ('Breads', 'Breakfast'):
+        keys = ['extra_butter', 'extra_sauce']
+    elif category == 'Desserts':
+        keys = ['extra_icecream']
+    elif category == 'Beverages':
+        keys = ['large_size']
+    else:
+        keys = ['extra_sauce']
+    return [{'key': k, 'label': ADDON_CATALOG[k][0],
+             'price': ADDON_CATALOG[k][1]} for k in keys]
+
+
+def spice_applies(item):
+    return (item.category or '') not in ('Desserts', 'Beverages')
 
 
 # ---------------------------------------------------------------- auth
@@ -258,6 +429,52 @@ INSPIRATION = [
 ]
 
 
+def recommended_dishes(user, limit=8):
+    """Dishes matched to a customer's past orders, else popular dishes.
+
+    Scores every available dish by cuisine affinity (restaurants ordered
+    from before) and category affinity (kinds of dishes ordered before),
+    with bestseller/rating as tie-breakers. Guests and new customers get
+    popular dishes from top-rated restaurants.
+    """
+    items = [i for i in MenuItem.query.filter_by(available=True).all()
+             if i.restaurant and i.restaurant.active]
+    cuisine_affinity, category_affinity = Counter(), Counter()
+    if user and user.role == 'customer':
+        for order in Order.query.filter_by(user_id=user.id).all():
+            if order.status == 'Cancelled':
+                continue
+            for cuisine in order.restaurant.cuisine.split(','):
+                cuisine_affinity[cuisine.strip()] += 1
+            for line in order.items:
+                if line.menu_item_id:
+                    dish = db.session.get(MenuItem, line.menu_item_id)
+                    if dish:
+                        category_affinity[dish.category] += line.qty
+    personalised = bool(cuisine_affinity or category_affinity)
+
+    def score(item):
+        value = item.restaurant.rating
+        if item.popular:
+            value += 1.5
+        for cuisine in item.restaurant.cuisine.split(','):
+            value += 3 * cuisine_affinity.get(cuisine.strip(), 0)
+        value += 2 * category_affinity.get(item.category, 0)
+        return value
+
+    ranked = sorted(items, key=score, reverse=True)
+    # Keep variety: at most two dishes per restaurant.
+    picked, per_restaurant = [], Counter()
+    for item in ranked:
+        if per_restaurant[item.restaurant_id] >= 2:
+            continue
+        picked.append(item)
+        per_restaurant[item.restaurant_id] += 1
+        if len(picked) >= limit:
+            break
+    return picked, personalised
+
+
 @app.route('/')
 def home():
     q = request.args.get('q', '').strip()
@@ -294,10 +511,15 @@ def home():
     inspiration = [(label, 'https://images.unsplash.com/' + photo +
                     '?auto=format&fit=crop&w=400&h=400&q=80')
                    for label, photo in INSPIRATION]
+    recommendations, personalised = ([], False)
+    if not q and not cuisine and not veg_only:
+        recommendations, personalised = recommended_dishes(current_user())
     return render_template('home.html', restaurants=restaurants,
                            brands=brands, inspiration=inspiration,
                            cuisines=cuisines, q=q, cuisine=cuisine,
-                           sort=sort, veg_only=veg_only)
+                           sort=sort, veg_only=veg_only,
+                           recommendations=recommendations,
+                           personalised=personalised)
 
 
 @app.route('/restaurant/<int:restaurant_id>')
@@ -327,8 +549,30 @@ def cart_add(item_id):
               'Clear the cart to order from here instead.', 'error')
         return redirect(url_for('restaurant_page',
                                 restaurant_id=item.restaurant_id))
+    # Validate requested extras/spice against what this dish offers.
+    allowed = {a['key']: a for a in addons_for(item)}
+    chosen = [allowed[k] for k in request.form.getlist('addons')
+              if k in allowed]
+    spice = request.form.get('spice', '')
+    if spice not in SPICE_LEVELS or not spice_applies(item):
+        spice = ''
+    qty = max(1, min(10, request.form.get('qty', 1, type=int) or 1))
+    unit_price = item.price + sum(a['price'] for a in chosen)
+    parts = [a['label'] for a in chosen]
+    if spice:
+        parts.append(f'Spice: {spice}')
+    customization = ', '.join(parts)
+    # Same dish + same options merge; different options are separate lines.
+    line_key = '{}|{}|{}'.format(
+        item.id, spice, ','.join(sorted(a['key'] for a in chosen)))
     cart['restaurant_id'] = item.restaurant_id
-    cart['items'][str(item_id)] = cart['items'].get(str(item_id), 0) + 1
+    existing = cart['items'].get(line_key)
+    if isinstance(existing, dict):
+        existing['qty'] = existing.get('qty', 0) + qty
+    else:
+        cart['items'][line_key] = {
+            'item_id': item.id, 'qty': qty, 'unit_price': unit_price,
+            'customization': customization}
     session.modified = True
     flash(f'{item.name} added to cart.', 'success')
     return redirect(request.referrer or url_for('home'))
@@ -337,14 +581,25 @@ def cart_add(item_id):
 @app.route('/cart/update/<int:item_id>', methods=['POST'])
 def cart_update(item_id):
     cart = get_cart()
-    qty = cart['items'].get(str(item_id), 0)
+    # Lines are keyed by dish + options; fall back to the plain dish key
+    # for old sessions / simple links.
+    line_key = request.form.get('line_key') or str(item_id)
+    if line_key not in cart['items']:
+        # Legacy plain-add lines used the bare item id as key.
+        line_key = next((k for k in cart['items']
+                         if k == str(item_id) or
+                         k.startswith(f'{item_id}|')), line_key)
+    value = cart['items'].get(line_key)
+    qty = _line_qty(value) if value is not None else 0
     qty += 1 if request.form.get('action') == 'inc' else -1
     if qty <= 0:
-        cart['items'].pop(str(item_id), None)
+        cart['items'].pop(line_key, None)
         if not cart['items']:
             cart['restaurant_id'] = None
+    elif isinstance(value, dict):
+        value['qty'] = qty
     else:
-        cart['items'][str(item_id)] = qty
+        cart['items'][line_key] = qty
     session.modified = True
     return redirect(url_for('cart_page'))
 
@@ -372,10 +627,20 @@ def checkout():
         return redirect(url_for('home'))
     coupon_code = (request.values.get('coupon') or '').strip().upper()
     totals = bill(subtotal, coupon_code)
+    saved_addresses = (SavedAddress.query
+                       .filter_by(user_id=current_user().id)
+                       .order_by(SavedAddress.is_default.desc(),
+                                 SavedAddress.id).all())
     if request.method == 'POST':
         address = request.form.get('address', '').strip()
         if not address:
-            flash('Please enter a delivery address.', 'error')
+            saved_id = request.form.get('saved_address_id', type=int)
+            saved = (db.session.get(SavedAddress, saved_id)
+                     if saved_id else None)
+            if saved and saved.user_id == current_user().id:
+                address = f'{saved.label}: {saved.address}'
+        if not address:
+            flash('Please enter or choose a delivery address.', 'error')
         else:
             order = Order(
                 user_id=current_user().id, restaurant_id=restaurant.id,
@@ -389,15 +654,17 @@ def checkout():
             for line in lines:
                 order.items.append(OrderItem(
                     menu_item_id=line['item'].id, name=line['item'].name,
-                    price=line['item'].price, qty=line['qty']))
+                    price=line['unit_price'], qty=line['qty'],
+                    customization=line['customization']))
             db.session.add(order)
             db.session.commit()
             session['cart'] = {'restaurant_id': None, 'items': {}}
             flash(f'Order #{order.id} placed successfully!', 'success')
-            return redirect(url_for('my_orders'))
+            return redirect(url_for('track_order', order_id=order.id))
     return render_template('checkout.html', lines=lines,
                            restaurant=restaurant, bill=totals,
-                           coupon=coupon_code, coupons=COUPONS)
+                           coupon=coupon_code, coupons=COUPONS,
+                           saved_addresses=saved_addresses)
 
 
 @app.route('/orders')
@@ -454,10 +721,222 @@ def reorder(order_id):
     cart = {'restaurant_id': order.restaurant_id, 'items': {}}
     for line in order.items:
         if line.menu_item_id:
-            cart['items'][str(line.menu_item_id)] = line.qty
+            key = f"{line.menu_item_id}|reorder|{line.customization or ''}"
+            existing = cart['items'].get(key)
+            if existing:
+                existing['qty'] += line.qty
+            else:
+                cart['items'][key] = {
+                    'item_id': line.menu_item_id, 'qty': line.qty,
+                    'unit_price': line.price,
+                    'customization': line.customization or ''}
     session['cart'] = cart
     flash('Items added back to your cart.', 'success')
     return redirect(url_for('cart_page'))
+
+
+
+# ------------------------------------------------------- order tracking
+DELIVERY_PARTNERS = [
+    ('Ravi Kumar', 'Honda Activa'), ('Imran Shaikh', 'TVS Jupiter'),
+    ('Sandeep Poojary', 'Bajaj Pulsar'), ('Nikhil Dsouza', 'Honda Dio'),
+    ('Prakash Shetty', 'TVS Ntorq'), ('Arun Fernandes', 'Suzuki Access'),
+]
+
+
+def tracking_info(order):
+    """Visual tracking state derived from real status + elapsed time.
+
+    This never changes the stored status: the restaurant owner still
+    advances Placed -> Preparing -> On the way -> Delivered. The rider
+    position and ETA are a friendly simulation between those updates.
+    """
+    name, vehicle = DELIVERY_PARTNERS[order.id % len(DELIVERY_PARTNERS)]
+    partner = {'name': name, 'vehicle': vehicle,
+               'initials': ''.join(w[0] for w in name.split()).upper(),
+               'rating': round(4.6 + (order.id % 4) * 0.1, 1),
+               'trips': 900 + (order.id * 137) % 2400}
+    elapsed = max(0.0, (datetime.utcnow() - order.created_at)
+                  .total_seconds() / 60)
+    total_mins = order.restaurant.delivery_mins or 35
+    if order.status == 'Delivered':
+        progress, eta = 1.0, 0
+    elif order.status == 'Cancelled':
+        progress, eta = 0.0, None
+    elif order.status == 'On the way':
+        progress = min(0.92, 0.62 + elapsed / max(total_mins, 1) * 0.3)
+        eta = int(max(5, min(20, total_mins * 0.45 - elapsed * 0.2)))
+    elif order.status == 'Preparing':
+        progress = min(0.5, 0.3 + elapsed / max(total_mins, 1) * 0.2)
+        eta = int(max(12, total_mins - elapsed))
+    else:  # Placed
+        progress = min(0.2, 0.06 + elapsed / max(total_mins, 1) * 0.15)
+        eta = int(max(18, total_mins - elapsed))
+    return {'status': order.status, 'status_index': order.status_index,
+            'progress': round(progress, 3), 'eta_minutes': eta,
+            'partner': partner}
+
+
+def _trackable_order(order_id):
+    order = db.get_or_404(Order, order_id)
+    user = current_user()
+    if (order.user_id != user.id and user.role != 'admin'
+            and order.restaurant.owner_id != user.id):
+        abort(403)
+    return order
+
+
+@app.route('/orders/<int:order_id>/track')
+@login_required()
+def track_order(order_id):
+    order = _trackable_order(order_id)
+    return render_template('track.html', order=order,
+                           statuses=ORDER_STATUSES,
+                           info=tracking_info(order))
+
+
+@app.route('/orders/<int:order_id>/status.json')
+@login_required()
+def order_status_json(order_id):
+    order = _trackable_order(order_id)
+    info = tracking_info(order)
+    info['order_id'] = order.id
+    return jsonify(info)
+
+
+# ------------------------------------------------------------- favourites
+@app.route('/favourite/restaurant/<int:restaurant_id>', methods=['POST'])
+@login_required()
+def toggle_favourite_restaurant(restaurant_id):
+    restaurant = db.get_or_404(Restaurant, restaurant_id)
+    existing = FavouriteRestaurant.query.filter_by(
+        user_id=current_user().id, restaurant_id=restaurant.id).first()
+    if existing:
+        db.session.delete(existing)
+        flash(f'{restaurant.name} removed from favourites.', 'info')
+    else:
+        db.session.add(FavouriteRestaurant(
+            user_id=current_user().id, restaurant_id=restaurant.id))
+        flash(f'{restaurant.name} added to favourites.', 'success')
+    db.session.commit()
+    return redirect(request.referrer or url_for('favourites'))
+
+
+@app.route('/favourite/dish/<int:item_id>', methods=['POST'])
+@login_required()
+def toggle_favourite_dish(item_id):
+    item = db.get_or_404(MenuItem, item_id)
+    existing = FavouriteDish.query.filter_by(
+        user_id=current_user().id, menu_item_id=item.id).first()
+    if existing:
+        db.session.delete(existing)
+        flash(f'{item.name} removed from favourites.', 'info')
+    else:
+        db.session.add(FavouriteDish(user_id=current_user().id,
+                                     menu_item_id=item.id))
+        flash(f'{item.name} added to favourites.', 'success')
+    db.session.commit()
+    return redirect(request.referrer or url_for('favourites'))
+
+
+@app.route('/favourites')
+@login_required()
+def favourites():
+    restaurants = [f.restaurant for f in FavouriteRestaurant.query
+                   .filter_by(user_id=current_user().id)
+                   .order_by(FavouriteRestaurant.created_at.desc()).all()
+                   if f.restaurant and f.restaurant.active]
+    dishes = [f.item for f in FavouriteDish.query
+              .filter_by(user_id=current_user().id)
+              .order_by(FavouriteDish.created_at.desc()).all()
+              if f.item and f.item.available]
+    return render_template('favourites.html', restaurants=restaurants,
+                           dishes=dishes)
+
+
+# ------------------------------------------------- profile & addresses
+@app.route('/profile')
+@login_required()
+def profile():
+    user = current_user()
+    addresses = (SavedAddress.query.filter_by(user_id=user.id)
+                 .order_by(SavedAddress.is_default.desc(),
+                           SavedAddress.id).all())
+    return render_template(
+        'profile.html', addresses=addresses,
+        order_count=Order.query.filter_by(user_id=user.id).count(),
+        favourite_count=(FavouriteRestaurant.query
+                         .filter_by(user_id=user.id).count()
+                         + FavouriteDish.query
+                         .filter_by(user_id=user.id).count()))
+
+
+def _own_address(address_id):
+    address = db.get_or_404(SavedAddress, address_id)
+    if address.user_id != current_user().id:
+        abort(403)
+    return address
+
+
+def _clear_default_addresses(user_id):
+    for other in SavedAddress.query.filter_by(user_id=user_id).all():
+        other.is_default = False
+
+
+@app.route('/profile/addresses', methods=['POST'])
+@login_required()
+def add_address():
+    label = request.form.get('label', 'Home').strip() or 'Home'
+    if label not in ('Home', 'Work', 'Other'):
+        label = 'Other'
+    text = request.form.get('address', '').strip()
+    if not text:
+        flash('Please enter an address.', 'error')
+        return redirect(url_for('profile'))
+    make_default = (request.form.get('is_default') == 'on'
+                    or not SavedAddress.query.filter_by(
+                        user_id=current_user().id).first())
+    if make_default:
+        _clear_default_addresses(current_user().id)
+    db.session.add(SavedAddress(user_id=current_user().id, label=label,
+                                address=text, is_default=make_default))
+    db.session.commit()
+    flash(f'{label} address saved.', 'success')
+    return redirect(url_for('profile'))
+
+
+@app.route('/profile/addresses/<int:address_id>/edit', methods=['POST'])
+@login_required()
+def edit_address(address_id):
+    address = _own_address(address_id)
+    label = request.form.get('label', address.label).strip()
+    address.label = label if label in ('Home', 'Work', 'Other') else 'Other'
+    text = request.form.get('address', '').strip()
+    if text:
+        address.address = text
+    if request.form.get('is_default') == 'on':
+        _clear_default_addresses(current_user().id)
+        address.is_default = True
+    db.session.commit()
+    flash('Address updated.', 'success')
+    return redirect(url_for('profile'))
+
+
+@app.route('/profile/addresses/<int:address_id>/delete', methods=['POST'])
+@login_required()
+def delete_address(address_id):
+    address = _own_address(address_id)
+    was_default = address.is_default
+    db.session.delete(address)
+    db.session.commit()
+    if was_default:
+        nxt = SavedAddress.query.filter_by(
+            user_id=current_user().id).first()
+        if nxt:
+            nxt.is_default = True
+            db.session.commit()
+    flash('Address deleted.', 'info')
+    return redirect(url_for('profile'))
 
 
 # ---------------------------------------------------------------- owner
@@ -486,13 +965,62 @@ def owner_dashboard():
         revenue_series.append(sum(
             o.total for o in orders
             if o.created_at.date() == day and o.status != 'Cancelled'))
+    # Analytics: top-selling dishes + peak order hours (own restaurants).
+    dish_stats = {}
+    for order in orders:
+        if order.status == 'Cancelled':
+            continue
+        for line in order.items:
+            entry = dish_stats.setdefault(
+                line.name, {'name': line.name, 'qty': 0, 'revenue': 0})
+            entry['qty'] += line.qty
+            entry['revenue'] += line.price * line.qty
+    top_dishes = sorted(dish_stats.values(),
+                        key=lambda d: (d['qty'], d['revenue']),
+                        reverse=True)[:5]
+    hour_counts = [0] * 24
+    for order in orders:
+        if order.status != 'Cancelled':
+            hour_counts[order.created_at.hour] += 1
+    hour_labels = [f'{h % 12 or 12} {"AM" if h < 12 else "PM"}'
+                   for h in range(24)]
     return render_template(
         'owner_dashboard.html', restaurants=restaurants, orders=orders[:8],
         kpis={'today_orders': len(todays), 'revenue_today': revenue_today,
               'avg_value': round(revenue_today / len(todays)) if todays else 0,
               'pending': len(pending)},
         status_labels=list(status_counts), status_values=list(status_counts.values()),
-        day_labels=labels, revenue_series=revenue_series)
+        day_labels=labels, revenue_series=revenue_series,
+        top_dishes=top_dishes, hour_labels=hour_labels,
+        hour_counts=hour_counts)
+
+
+@app.route('/owner/export.csv')
+@login_required('owner')
+def owner_export_csv():
+    ids = [r.id for r in owner_restaurants()]
+    orders = (Order.query.filter(Order.restaurant_id.in_(ids))
+              .order_by(Order.created_at).all()) if ids else []
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(['order_id', 'date', 'restaurant', 'customer', 'items',
+                     'status', 'payment_method', 'coupon', 'subtotal',
+                     'delivery_fee', 'gst', 'discount', 'total', 'address'])
+    for order in orders:
+        items = '; '.join(
+            f'{line.name} x{line.qty}'
+            + (f' ({line.customization})' if line.customization else '')
+            for line in order.items)
+        writer.writerow([
+            order.id, order.created_at.strftime('%Y-%m-%d %H:%M'),
+            order.restaurant.name, order.user.name, items, order.status,
+            order.payment_method, order.coupon, order.subtotal,
+            order.delivery_fee, order.gst, order.discount, order.total,
+            order.address])
+    return Response(
+        output.getvalue(), mimetype='text/csv',
+        headers={'Content-Disposition':
+                 'attachment; filename=foodfleet-sales.csv'})
 
 
 @app.route('/owner/menu')
@@ -517,14 +1045,17 @@ def owner_menu_new():
             Restaurant, int(request.form.get('restaurant_id', 0)))
         if not restaurant or restaurant.owner_id != current_user().id:
             abort(403)
+        name = request.form.get('name', '').strip()
+        category = request.form.get('category', 'Main Course').strip()
         db.session.add(MenuItem(
-            restaurant_id=restaurant.id,
-            name=request.form.get('name', '').strip(),
+            restaurant_id=restaurant.id, name=name,
             description=request.form.get('description', '').strip(),
             price=int(request.form.get('price', 0) or 0),
-            category=request.form.get('category', 'Main Course').strip(),
+            category=category,
             veg=request.form.get('veg') == 'on',
-            popular=request.form.get('popular') == 'on'))
+            popular=request.form.get('popular') == 'on',
+            image_url=request.form.get('image_url', '').strip()
+            or dish_image_url(name, category)))
         db.session.commit()
         flash('Menu item added.', 'success')
         return redirect(url_for('owner_menu'))
@@ -542,6 +1073,9 @@ def owner_menu_edit(item_id):
         item.category = request.form.get('category', item.category).strip()
         item.veg = request.form.get('veg') == 'on'
         item.popular = request.form.get('popular') == 'on'
+        item.image_url = (request.form.get('image_url', '').strip()
+                          or item.image_url
+                          or dish_image_url(item.name, item.category))
         db.session.commit()
         flash('Menu item updated.', 'success')
         return redirect(url_for('owner_menu'))
@@ -617,6 +1151,30 @@ def admin_toggle_restaurant(restaurant_id):
     flash(f"{restaurant.name} {'enabled' if restaurant.active else 'disabled'}.",
           'info')
     return redirect(url_for('admin_dashboard'))
+
+
+# ------------------------------------------------------------------- PWA
+@app.route('/manifest.webmanifest')
+def manifest():
+    return send_from_directory(
+        os.path.join(BASE_DIR, 'static'), 'manifest.webmanifest',
+        mimetype='application/manifest+json')
+
+
+@app.route('/sw.js')
+def service_worker():
+    response = send_from_directory(
+        os.path.join(BASE_DIR, 'static'), 'sw.js',
+        mimetype='application/javascript')
+    # Allow the worker (served from /sw.js) to control the whole site.
+    response.headers['Service-Worker-Allowed'] = '/'
+    response.headers['Cache-Control'] = 'no-cache'
+    return response
+
+
+@app.route('/offline')
+def offline():
+    return render_template('offline.html')
 
 
 # ---------------------------------------------------------------- seed
@@ -703,19 +1261,30 @@ MENU = {
 }
 
 
-def _ensure_image_url_column():
-    """Add restaurant.image_url to databases created before it existed.
+def _ensure_columns():
+    """Add columns that older demo databases do not have yet.
 
     create_all() never alters existing tables, and the live demo database
-    predates this column, so check and ALTER TABLE when needed (SQLite).
+    predates these columns, so check and ALTER TABLE when needed (SQLite).
+    New tables (favourites, saved addresses) are handled by create_all().
     """
     from sqlalchemy import inspect, text
-    columns = [c['name'] for c in inspect(db.engine).get_columns('restaurant')]
-    if 'image_url' not in columns:
-        with db.engine.begin() as conn:
-            conn.execute(text(
-                "ALTER TABLE restaurant ADD COLUMN image_url VARCHAR(500) "
-                "DEFAULT ''"))
+    wanted = {
+        'restaurant': [('image_url', "VARCHAR(500) DEFAULT ''")],
+        'menu_item': [('image_url', "VARCHAR(500) DEFAULT ''")],
+        'order_item': [('customization', "VARCHAR(300) DEFAULT ''")],
+    }
+    inspector = inspect(db.engine)
+    existing_tables = set(inspector.get_table_names())
+    for table, columns in wanted.items():
+        if table not in existing_tables:
+            continue
+        present = {c['name'] for c in inspector.get_columns(table)}
+        for name, ddl in columns:
+            if name not in present:
+                with db.engine.begin() as conn:
+                    conn.execute(text(
+                        f'ALTER TABLE {table} ADD COLUMN {name} {ddl}'))
 
 
 def _backfill_restaurant_images():
@@ -730,12 +1299,40 @@ def _backfill_restaurant_images():
         db.session.commit()
 
 
+def _backfill_dish_images():
+    """Give every dish without a photo a matching one (idempotent)."""
+    changed = False
+    for item in MenuItem.query.all():
+        if not item.image_url:
+            item.image_url = dish_image_url(item.name, item.category)
+            changed = True
+    if changed:
+        db.session.commit()
+
+
+def _backfill_demo_addresses():
+    """Seed saved addresses for the demo customer if they have none."""
+    customer = User.query.filter_by(email='customer@example.com').first()
+    if customer and not SavedAddress.query.filter_by(
+            user_id=customer.id).first():
+        db.session.add_all([
+            SavedAddress(user_id=customer.id, label='Home',
+                         address='Demo Home, MG Road, Mangaluru',
+                         is_default=True),
+            SavedAddress(user_id=customer.id, label='Work',
+                         address='Demo Office, Balmatta, Mangaluru',
+                         is_default=False)])
+        db.session.commit()
+
+
 def seed():
     """Create tables and demo data if the database is empty (idempotent)."""
     db.create_all()
-    _ensure_image_url_column()
+    _ensure_columns()
     if User.query.first():
         _backfill_restaurant_images()
+        _backfill_dish_images()
+        _backfill_demo_addresses()
         return
     rng = random.Random(42)
 
@@ -770,10 +1367,18 @@ def seed():
         for item_name, desc, price, category, veg, popular in items:
             restaurant.items.append(MenuItem(
                 name=item_name, description=desc, price=price,
-                category=category, veg=veg, popular=popular))
+                category=category, veg=veg, popular=popular,
+                image_url=dish_image_url(item_name, category)))
         db.session.add(restaurant)
         restaurants.append(restaurant)
     db.session.flush()
+    db.session.add_all([
+        SavedAddress(user_id=customer.id, label='Home',
+                     address='Demo Home, MG Road, Mangaluru',
+                     is_default=True),
+        SavedAddress(user_id=customer.id, label='Work',
+                     address='Demo Office, Balmatta, Mangaluru',
+                     is_default=False)])
 
     # Historical orders over the last 7 days so dashboards look real.
     all_customers = [customer] + extra_customers

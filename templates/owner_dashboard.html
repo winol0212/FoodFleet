@@ -16,6 +16,23 @@
   <div class="card chart-card"><h3>Orders by status</h3><canvas id="statusChart"></canvas></div>
 </div>
 
+<div class="two-col analytics-row">
+  <div class="card chart-card">
+    <h3>Top-selling dishes</h3>
+    {% if top_dishes %}
+    <ol class="top-dishes">
+      {% for dish in top_dishes %}
+      <li><span class="top-dish-name">{{ dish.name }}</span>
+        <span class="muted">{{ dish.qty }} sold</span>
+        <strong>&#8377;{{ dish.revenue }}</strong></li>
+      {% endfor %}
+    </ol>
+    {% else %}<p class="muted">No sales yet.</p>{% endif %}
+    <p class="actions"><a class="btn btn-outline btn-small" href="{{ url_for('owner_export_csv') }}">Download sales report (CSV)</a></p>
+  </div>
+  <div class="card chart-card"><h3>Peak order hours</h3><canvas id="hoursChart"></canvas></div>
+</div>
+
 <h2 class="section-title">Recent orders</h2>
 {% include '_order_table.html' %}
 <p><a class="btn btn-outline" href="{{ url_for('owner_orders') }}">View all orders</a>
@@ -31,11 +48,24 @@ new Chart(document.getElementById('revenueChart'), {
                        backgroundColor: '#fc8019', borderRadius: 6 }] },
   options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
 });
+if (window.Chart) {
+  Chart.defaults.color = getComputedStyle(document.documentElement)
+    .getPropertyValue('--muted').trim() || '#686b78';
+}
 new Chart(document.getElementById('statusChart'), {
   type: 'doughnut',
   data: { labels: {{ status_labels|tojson }},
           datasets: [{ data: {{ status_values|tojson }},
                        backgroundColor: ['#f5a623', '#fc8019', '#3b82f6', '#1d9d55'] }] }
+});
+new Chart(document.getElementById('hoursChart'), {
+  type: 'bar',
+  data: { labels: {{ hour_labels|tojson }},
+          datasets: [{ label: 'Orders', data: {{ hour_counts|tojson }},
+                       backgroundColor: '#e23744', borderRadius: 4 }] },
+  options: { plugins: { legend: { display: false } },
+             scales: { y: { beginAtZero: true, ticks: { precision: 0 } },
+                       x: { ticks: { maxTicksLimit: 8 } } } }
 });
 </script>
 {% endblock %}

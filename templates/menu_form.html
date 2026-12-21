@@ -15,6 +15,7 @@
     <label>Description <input type="text" name="description" value="{{ item.description if item else '' }}"></label>
     <label>Price (Rs.) <input type="number" name="price" min="1" required value="{{ item.price if item else '' }}"></label>
     <label>Category <input type="text" name="category" value="{{ item.category if item else 'Main Course' }}"></label>
+    <label>Dish photo URL (optional) <input type="url" name="image_url" placeholder="Leave blank for an auto-matched photo" value="{{ item.image_url if item else '' }}"></label>
     <label class="radio"><input type="checkbox" name="veg" {% if item and item.veg %}checked{% endif %}> Vegetarian</label>
     <label class="radio"><input type="checkbox" name="popular" {% if item and item.popular %}checked{% endif %}> Bestseller</label>
     <button class="btn btn-block" type="submit">{{ 'Save changes' if item else 'Add item' }}</button>

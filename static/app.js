@@ -49,3 +49,73 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   }
 });
+
+// Dark-mode toggle (persisted), dish customization modal, PWA registration.
+document.addEventListener('DOMContentLoaded', function () {
+  var toggle = document.getElementById('themeToggle');
+  function syncToggle() {
+    if (!toggle) return;
+    var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    toggle.setAttribute('aria-pressed', dark ? 'true' : 'false');
+    toggle.title = dark ? 'Light mode' : 'Dark mode';
+  }
+  syncToggle();
+  if (toggle) {
+    toggle.addEventListener('click', function () {
+      var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+      var next = dark ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      try { localStorage.setItem('foodfleet-theme', next); } catch (e) {}
+      syncToggle();
+    });
+  }
+
+  // Customize modal: open/close, live total with extras and quantity.
+  document.querySelectorAll('[data-customize]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var modal = document.getElementById('customize-' + btn.dataset.customize);
+      if (modal) {
+        modal.hidden = false;
+        document.body.classList.add('modal-open');
+        var first = modal.querySelector('input, select, button');
+        if (first) first.focus();
+      }
+    });
+  });
+  document.querySelectorAll('.modal-backdrop').forEach(function (backdrop) {
+    function close() {
+      backdrop.hidden = true;
+      document.body.classList.remove('modal-open');
+    }
+    backdrop.addEventListener('click', function (e) {
+      if (e.target === backdrop) close();
+    });
+    backdrop.querySelectorAll('[data-close]').forEach(function (btn) {
+      btn.addEventListener('click', close);
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !backdrop.hidden) close();
+    });
+  });
+  document.querySelectorAll('.customize-form').forEach(function (form) {
+    var totalEl = form.querySelector('.customize-total');
+    var base = parseInt(form.dataset.basePrice, 10) || 0;
+    function update() {
+      var extras = 0;
+      form.querySelectorAll('input[name="addons"]:checked').forEach(function (box) {
+        extras += parseInt(box.dataset.addonPrice, 10) || 0;
+      });
+      var qtySelect = form.querySelector('select[name="qty"]');
+      var qty = qtySelect ? parseInt(qtySelect.value, 10) || 1 : 1;
+      if (totalEl) totalEl.textContent = (base + extras) * qty;
+    }
+    form.addEventListener('change', update);
+    update();
+  });
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('/sw.js').catch(function () {});
+    });
+  }
+});

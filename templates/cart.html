@@ -13,15 +13,18 @@
         <span class="veg-dot {{ 'veg' if line.item.veg else 'nonveg' }}"></span>
         {{ line.item.name }}
       </p>
-      <p class="muted">&#8377;{{ line.item.price }} each</p>
+      {% if line.customization %}<p class="customization">{{ line.customization }}</p>{% endif %}
+      <p class="muted">&#8377;{{ line.unit_price }} each</p>
     </div>
     <div class="qty-controls">
       <form method="post" action="{{ url_for('cart_update', item_id=line.item.id) }}">
-        <button name="action" value="dec" type="submit">-</button>
+        <input type="hidden" name="line_key" value="{{ line.key }}">
+        <button name="action" value="dec" type="submit" aria-label="Decrease quantity">-</button>
       </form>
       <span>{{ line.qty }}</span>
       <form method="post" action="{{ url_for('cart_update', item_id=line.item.id) }}">
-        <button name="action" value="inc" type="submit">+</button>
+        <input type="hidden" name="line_key" value="{{ line.key }}">
+        <button name="action" value="inc" type="submit" aria-label="Increase quantity">+</button>
       </form>
       <strong class="line-total">&#8377;{{ line.line_total }}</strong>
     </div>

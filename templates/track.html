@@ -1,0 +1,182 @@
+{% extends 'base.html' %}
+{% block title %}Track Order #{{ order.id }} — FoodFleet{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1 class="section-title">Track your order</h1>
+  <p class="muted">Order #{{ order.id }} &middot; {{ order.restaurant.name }}
+    &middot; placed {{ order.created_at.strftime('%d %b %Y, %I:%M %p') }}</p>
+</div>
+
+<div class="two-col track-layout">
+  <div class="card track-map-card">
+    <svg class="track-map" viewBox="0 0 640 420" role="img"
+         aria-label="Map showing your delivery partner on the way from {{ order.restaurant.name }} to you">
+      <!-- city blocks -->
+      <rect class="map-bg" x="0" y="0" width="640" height="420" rx="16"/>
+      {% for x in [70, 150, 235, 320, 405, 490, 565] %}
+      <rect class="map-block" x="{{ x }}" y="24" width="52" height="70" rx="8"/>
+      <rect class="map-block" x="{{ x }}" y="150" width="52" height="64" rx="8"/>
+      <rect class="map-block" x="{{ x }}" y="268" width="52" height="70" rx="8"/>
+      {% endfor %}
+      <!-- streets -->
+      {% for x in [45, 130, 215, 300, 385, 470, 545, 612] %}
+      <line class="map-street" x1="{{ x }}" y1="0" x2="{{ x }}" y2="420"/>
+      {% endfor %}
+      {% for y in [110, 232, 352] %}
+      <line class="map-street" x1="0" y1="{{ y }}" x2="640" y2="{{ y }}"/>
+      {% endfor %}
+      <path class="map-river" d="M0 392 C 140 362, 260 408, 400 382 S 580 356, 640 380 L640 420 L0 420 Z"/>
+      <!-- route -->
+      <path id="routePath" class="map-route"
+            d="M78 330 L215 330 L215 232 L385 232 L385 110 L548 110"/>
+      <path id="routeDone" class="map-route-done"
+            d="M78 330 L215 330 L215 232 L385 232 L385 110 L548 110"/>
+      <!-- restaurant pin -->
+      <g class="map-pin restaurant-pin">
+        <circle cx="78" cy="330" r="17"/>
+        <text x="78" y="336" text-anchor="middle">&#127860;</text>
+      </g>
+      <text class="map-label" x="78" y="368" text-anchor="middle">{{ order.restaurant.name }}</text>
+      <!-- home pin -->
+      <g class="map-pin home-pin">
+        <circle cx="548" cy="110" r="17"/>
+        <text x="548" y="116" text-anchor="middle">&#127968;</text>
+      </g>
+      <text class="map-label" x="548" y="82" text-anchor="middle">You</text>
+      <!-- rider -->
+      <g id="riderMarker" class="rider-marker">
+        <circle r="16"/>
+        <text y="6" text-anchor="middle">&#128757;</text>
+      </g>
+    </svg>
+    <p class="muted track-note">Live simulation — your order status updates
+      here automatically as the restaurant progresses it.</p>
+  </div>
+
+  <div>
+    <div class="card track-card">
+      <div class="card-row">
+        <h3 id="trackStatus">{{ order.status }}</h3>
+        <span class="status status-{{ order.status|lower|replace(' ', '-') }}"
+              id="trackStatusPill">{{ order.status }}</span>
+      </div>
+      {% if order.status == 'Cancelled' %}
+      <p class="muted">This order was cancelled.</p>
+      {% elif order.status == 'Delivered' %}
+      <p class="eta-line"><strong>Delivered</strong> — enjoy your meal!</p>
+      {% else %}
+      <p class="eta-line">Arriving in about
+        <strong><span id="etaMinutes">{{ info.eta_minutes }}</span> min</strong></p>
+      {% endif %}
+
+      <div class="timeline track-timeline" id="trackTimeline">
+        {% for step in statuses %}
+        <div class="step {% if loop.index0 <= order.status_index %}done{% endif %}">
+          <span class="dot"></span><span class="step-label">{{ step }}</span>
+        </div>
+        {% endfor %}
+      </div>
+
+      <div class="partner-row">
+        <span class="partner-avatar">{{ info.partner.initials }}</span>
+        <div>
+          <strong>{{ info.partner.name }}</strong>
+          <p class="muted">Your delivery partner &middot; {{ info.partner.vehicle }}
+            &middot; {{ info.partner.rating }} &#9733;
+            &middot; {{ info.partner.trips }} trips</p>
+        </div>
+      </div>
+      <p class="muted">Deliver to: {{ order.address }}</p>
+    </div>
+
+    <div class="card track-card">
+      <h3>Order summary</h3>
+      {% for line in order.items %}
+      <p class="summary-line"><span>{{ line.name }} &times; {{ line.qty }}
+        {% if line.customization %}<br><small class="customization">{{ line.customization }}</small>{% endif %}
+        </span><span>&#8377;{{ line.price * line.qty }}</span></p>
+      {% endfor %}
+      <p class="summary-line bill-total"><span>Total</span><span>&#8377;{{ order.total }}</span></p>
+      <p class="actions"><a class="btn btn-outline btn-small" href="{{ url_for('my_orders') }}">Back to My Orders</a></p>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  var progress = {{ info.progress }};
+  var eta = {{ info.eta_minutes if info.eta_minutes is not none else 'null' }};
+  var status = {{ order.status|tojson }};
+  var path = document.getElementById('routePath');
+  var done = document.getElementById('routeDone');
+  var rider = document.getElementById('riderMarker');
+  var etaEl = document.getElementById('etaMinutes');
+
+  function draw() {
+    if (!path || !rider) return;
+    var length = path.getTotalLength();
+    var point = path.getPointAtLength(length * progress);
+    rider.setAttribute('transform', 'translate(' + point.x + ' ' + point.y + ')');
+    if (done) {
+      done.style.strokeDasharray = length;
+      done.style.strokeDashoffset = length * (1 - progress);
+    }
+  }
+  draw();
+
+  // Gentle visual movement while the order is on its way (simulation
+  // only — the real status still comes from the restaurant).
+  setInterval(function () {
+    if (status === 'On the way' && progress < 0.95) {
+      progress = Math.min(0.95, progress + 0.002);
+      draw();
+    }
+  }, 3000);
+
+  // ETA countdown, one minute at a time.
+  setInterval(function () {
+    if (eta !== null && eta > 1 && status !== 'Delivered') {
+      eta -= 1;
+      if (etaEl) etaEl.textContent = eta;
+    }
+  }, 60000);
+
+  // Poll the real status so owner updates appear without a reload.
+  var statuses = {{ statuses|tojson }};
+  function poll() {
+    fetch({{ url_for('order_status_json', order_id=order.id)|tojson }},
+          { headers: { 'Accept': 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        if (data.status !== status) {
+          status = data.status;
+          progress = data.progress;
+          eta = data.eta_minutes;
+          var heading = document.getElementById('trackStatus');
+          var pill = document.getElementById('trackStatusPill');
+          if (heading) heading.textContent = status;
+          if (pill) {
+            pill.textContent = status;
+            pill.className = 'status status-' +
+              status.toLowerCase().replace(/ /g, '-');
+          }
+          if (etaEl && eta !== null) etaEl.textContent = eta;
+          var steps = document.querySelectorAll('#trackTimeline .step');
+          steps.forEach(function (step, i) {
+            step.classList.toggle('done', i <= data.status_index);
+          });
+          draw();
+          if (status === 'Delivered' || status === 'Cancelled') {
+            setTimeout(function () { window.location.reload(); }, 1200);
+          }
+        }
+      })
+      .catch(function () { /* keep showing last known status */ });
+  }
+  if (status !== 'Delivered' && status !== 'Cancelled') {
+    setInterval(poll, 8000);
+  }
+})();
+</script>
+{% endblock %}
