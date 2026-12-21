@@ -655,19 +655,22 @@ def checkout():
     if not lines:
         flash('Your cart is empty.', 'info')
         return redirect(url_for('home'))
-    coupon_code = (request.values.get('coupon') or '').strip().upper()
+    # Apply submits the form as a GET, placing the order as a POST.
+    # Read from that source only: request.values would let a stale
+    # ?coupon=... in the URL override what the customer just typed.
+    submitted = request.form if request.method == 'POST' else request.args
+    coupon_code = (submitted.get('coupon') or '').strip().upper()
     totals = bill(subtotal, coupon_code)
     coupon_state, coupon_message = coupon_feedback(subtotal, coupon_code)
-    # Only speak up when the customer actually submitted the coupon box
-    # (Apply is a GET, placing the order is a POST); a plain first visit
-    # to /checkout stays quiet.
-    coupon_submitted = 'coupon' in request.values
+    # Only speak up when the customer actually submitted the coupon box;
+    # a plain first visit to /checkout stays quiet.
+    coupon_submitted = 'coupon' in submitted
     if request.method == 'GET' and coupon_submitted:
         flash(coupon_message, coupon_state)
     # Keep what the customer typed when Apply reloads the page.
-    address_value = request.values.get('address', '')
-    payment_value = request.values.get('payment', 'COD')
-    saved_address_id = request.values.get('saved_address_id', type=int)
+    address_value = submitted.get('address', '')
+    payment_value = submitted.get('payment', 'COD')
+    saved_address_id = submitted.get('saved_address_id', type=int)
     saved_addresses = (SavedAddress.query
                        .filter_by(user_id=current_user().id)
                        .order_by(SavedAddress.is_default.desc(),
