@@ -10,7 +10,7 @@
     {% for saved in saved_addresses %}
     <label class="radio address-option">
       <input type="radio" name="saved_address_id" value="{{ saved.id }}"
-             {% if saved.is_default %}checked{% endif %}>
+             {% if saved.id == saved_address_id or (not saved_address_id and saved.is_default) %}checked{% endif %}>
       <span><strong>{{ saved.label }}</strong>{% if saved.is_default %} <span class="popular">Default</span>{% endif %}<br>
       <span class="muted">{{ saved.address }}</span></span>
     </label>
@@ -18,17 +18,25 @@
     <p class="muted"><a href="{{ url_for('profile') }}">Manage saved addresses</a></p>
     {% endif %}
     <label>{% if saved_addresses %}Or deliver to a new address{% else %}Delivery address{% endif %}
-      <textarea name="address" rows="3" {% if not saved_addresses %}required{% endif %} placeholder="House / flat, street, area, Mangaluru"></textarea>
+      <textarea name="address" rows="3" {% if not saved_addresses %}required{% endif %} placeholder="House / flat, street, area, Mangaluru">{{ address_value }}</textarea>
     </label>
     <h3>Payment method</h3>
-    <label class="radio"><input type="radio" name="payment" value="COD" checked> Cash on Delivery</label>
-    <label class="radio"><input type="radio" name="payment" value="UPI"> UPI (demo)</label>
-    <label class="radio"><input type="radio" name="payment" value="Card"> Card (demo)</label>
+    <label class="radio"><input type="radio" name="payment" value="COD"{% if payment_value == 'COD' %} checked{% endif %}> Cash on Delivery</label>
+    <label class="radio"><input type="radio" name="payment" value="UPI"{% if payment_value == 'UPI' %} checked{% endif %}> UPI (demo)</label>
+    <label class="radio"><input type="radio" name="payment" value="Card"{% if payment_value == 'Card' %} checked{% endif %}> Card (demo)</label>
     <h3>Coupon</h3>
     <div class="coupon-row">
-      <input type="text" name="coupon" value="{{ coupon }}" placeholder="Try WELCOME50 or FREEDEL">
-      <button class="btn btn-outline" type="submit" formmethod="get">Apply</button>
+      <input type="text" name="coupon" value="{{ coupon }}" placeholder="Try WELCOME50 or FREEDEL"
+             autocomplete="off" autocapitalize="characters" spellcheck="false"
+             {% if coupon_state == 'error' %}aria-invalid="true" aria-describedby="coupon-message"{% endif %}>
+      <button class="btn btn-outline" type="submit" formmethod="get" formnovalidate>Apply</button>
     </div>
+    {% if coupon_message %}
+    <p class="coupon-msg coupon-msg-{{ coupon_state }}" id="coupon-message"
+       role="{{ 'alert' if coupon_state == 'error' else 'status' }}">{{ coupon_message }}
+      {% if coupon_state == 'success' %}<a class="coupon-remove" href="{{ url_for('checkout', coupon='') }}">Remove coupon</a>{% endif %}
+    </p>
+    {% endif %}
     <p class="muted">{% for code, c in coupons.items() %}<strong>{{ code }}</strong>: {{ c.label }}<br>{% endfor %}</p>
     <button class="btn btn-block" type="submit">Place order &middot; &#8377;{{ bill.total }}</button>
     <p class="secure-note">Demo checkout — no real payment is processed.</p>

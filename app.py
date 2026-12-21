@@ -257,6 +257,36 @@ def bill(subtotal, coupon_code=''):
             'discount': discount, 'total': total}
 
 
+def coupon_feedback(subtotal, coupon_code):
+    """(state, message) for a coupon the customer tried to apply.
+
+    state is 'success' when the coupon is actually applied to the bill,
+    'error' when it cannot be used (unknown code, or below its minimum
+    order value) and 'info' when no coupon is applied. Never returns an
+    empty message for a code the customer typed in, so an invalid coupon
+    can no longer fail silently.
+    """
+    code = (coupon_code or '').strip().upper()
+    if not code:
+        return 'info', 'No coupon applied.'
+    coupon = COUPONS.get(code)
+    if coupon is None:
+        return ('error',
+                f'"{code}" is not a valid coupon. '
+                'Try WELCOME50 or FREEDEL.')
+    if subtotal < coupon['min_subtotal']:
+        return ('error',
+                f'{code} needs a minimum item total of '
+                f"\u20b9{coupon['min_subtotal']}. Your item total is "
+                f'\u20b9{subtotal} \u2014 add '
+                f"\u20b9{coupon['min_subtotal'] - subtotal} more to use it.")
+    if coupon['type'] == 'flat':
+        return ('success',
+                f"{code} applied \u2014 \u20b9{coupon['amount']} off "
+                'your order.')
+    return 'success', f'{code} applied \u2014 delivery is free on this order.'
+
+
 
 # ------------------------------------------------- dish photos & add-ons
 # All URLs verified to return 200 image/jpeg from images.unsplash.com
@@ -627,19 +657,37 @@ def checkout():
         return redirect(url_for('home'))
     coupon_code = (request.values.get('coupon') or '').strip().upper()
     totals = bill(subtotal, coupon_code)
+    coupon_state, coupon_message = coupon_feedback(subtotal, coupon_code)
+    # Only speak up when the customer actually submitted the coupon box
+    # (Apply is a GET, placing the order is a POST); a plain first visit
+    # to /checkout stays quiet.
+    coupon_submitted = 'coupon' in request.values
+    if request.method == 'GET' and coupon_submitted:
+        flash(coupon_message, coupon_state)
+    # Keep what the customer typed when Apply reloads the page.
+    address_value = request.values.get('address', '')
+    payment_value = request.values.get('payment', 'COD')
+    saved_address_id = request.values.get('saved_address_id', type=int)
     saved_addresses = (SavedAddress.query
                        .filter_by(user_id=current_user().id)
                        .order_by(SavedAddress.is_default.desc(),
                                  SavedAddress.id).all())
     if request.method == 'POST':
-        address = request.form.get('address', '').strip()
-        if not address:
-            saved_id = request.form.get('saved_address_id', type=int)
-            saved = (db.session.get(SavedAddress, saved_id)
-                     if saved_id else None)
-            if saved and saved.user_id == current_user().id:
-                address = f'{saved.label}: {saved.address}'
-        if not address:
+        if coupon_code and coupon_state == 'error':
+            # Do not silently drop a coupon the customer meant to use.
+            flash(coupon_message, 'error')
+            address = ''
+        else:
+            address = request.form.get('address', '').strip()
+            if not address:
+                saved_id = request.form.get('saved_address_id', type=int)
+                saved = (db.session.get(SavedAddress, saved_id)
+                         if saved_id else None)
+                if saved and saved.user_id == current_user().id:
+                    address = f'{saved.label}: {saved.address}'
+        if coupon_code and coupon_state == 'error':
+            pass  # message already flashed above; stay on checkout
+        elif not address:
             flash('Please enter or choose a delivery address.', 'error')
         else:
             order = Order(
@@ -664,6 +712,13 @@ def checkout():
     return render_template('checkout.html', lines=lines,
                            restaurant=restaurant, bill=totals,
                            coupon=coupon_code, coupons=COUPONS,
+                           coupon_state=coupon_state if coupon_submitted
+                           else '',
+                           coupon_message=coupon_message
+                           if coupon_submitted else '',
+                           address_value=address_value,
+                           payment_value=payment_value,
+                           saved_address_id=saved_address_id,
                            saved_addresses=saved_addresses)
 
 
@@ -1151,6 +1206,24 @@ def admin_toggle_restaurant(restaurant_id):
     flash(f"{restaurant.name} {'enabled' if restaurant.active else 'disabled'}.",
           'info')
     return redirect(url_for('admin_dashboard'))
+
+
+# ------------------------------------------------------------ error pages
+@app.errorhandler(404)
+def page_not_found(error):
+    return render_template(
+        '404.html', code=404, heading='This page took a wrong turn',
+        message='The page you are looking for does not exist on '
+                'FoodFleet \u2014 it may have moved, or the link may '
+                'have a typo.'), 404
+
+
+@app.errorhandler(403)
+def forbidden(error):
+    return render_template(
+        '404.html', code=403, heading='That page is not for this account',
+        message='You do not have access to that page on FoodFleet. '
+                'Head back home and pick something tasty instead.'), 403
 
 
 # ------------------------------------------------------------------- PWA

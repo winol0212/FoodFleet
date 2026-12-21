@@ -997,3 +997,89 @@ html[data-theme="dark"] .eta-line strong { color: #ffb066; }
   .modal { padding: 18px; }
   .customize-foot .btn { flex: 1; }
 }
+
+/* ============================================================
+   Audit fixes (2026-12-21): mobile overflow on cart/checkout,
+   coupon feedback, branded error page.
+   Grid/flex children default to min-width:auto, so a long dish
+   name, customization line or coupon row could force the whole
+   card wider than a 390px phone. Letting every track and flex
+   item shrink (minmax(0, ...) / min-width: 0) and wrapping long
+   words keeps the layout inside the viewport at any width,
+   without changing the desktop proportions.
+   ============================================================ */
+img, video { max-width: 100%; }
+.cart-layout { grid-template-columns: minmax(0, 1.25fr) minmax(0, .75fr); }
+.two-col { grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); }
+.cart-layout > *, .two-col > * { min-width: 0; max-width: 100%; }
+.menu-list, .menu-item, .bill-card, .card.form { min-width: 0; max-width: 100%; }
+.menu-item > div:first-child { flex: 1 1 auto; min-width: 0; }
+.item-name, .customization, .menu-item .muted { overflow-wrap: break-word; }
+.qty-controls { flex: none; }
+.bill-card p > span { min-width: 0; overflow-wrap: break-word; }
+.bill-card p > span:first-child { flex: 1 1 auto; }
+.bill-card p > span:last-child { flex: none; text-align: right; }
+/* The coupons hint in the cart bill is a sentence, not a label/value
+   row: as a flex row its longest unbreakable run set the card width. */
+.bill-card p.muted { display: block; overflow-wrap: break-word; }
+.form input:not([type="radio"]):not([type="checkbox"]),
+.form select, .form textarea {
+  width: 100%; min-width: 0; max-width: 100%;
+}
+.radio > span { min-width: 0; overflow-wrap: break-word; }
+.radio input { flex: none; }
+.coupon-row { max-width: 100%; }
+.coupon-row input { flex: 1 1 auto; min-width: 0; width: auto; }
+.coupon-row .btn { flex: none; }
+.actions .btn { min-width: 0; text-align: center; }
+.flash { overflow-wrap: break-word; }
+
+/* Coupon feedback, shown right under the coupon box */
+.coupon-msg {
+  border-radius: 11px; padding: 11px 14px; font-size: 14px;
+  font-weight: 650; overflow-wrap: break-word;
+}
+.coupon-msg-error { background: #fdecec; color: #991b1b; border: 1px solid #f5c2c6; }
+.coupon-msg-success { background: #e3f7ea; color: #116534; border: 1px solid #b6e7c6; }
+.coupon-msg-info { background: #e3ecfd; color: #1e40af; border: 1px solid #bfd3f7; }
+.coupon-remove { margin-left: 8px; font-weight: 700; white-space: nowrap; }
+html[data-theme="dark"] .coupon-msg-error { background: #3d1d22; color: #ffb4ba; border-color: #6e3038; }
+html[data-theme="dark"] .coupon-msg-success { background: #17301f; color: #9fe3b6; border-color: #2c5a3a; }
+html[data-theme="dark"] .coupon-msg-info { background: #1d2742; color: #b3c8f7; border-color: #33477a; }
+html[data-theme="dark"] .flash-error { background: #3d1d22; color: #ffb4ba; border-color: #6e3038; }
+html[data-theme="dark"] .flash-success { background: #17301f; color: #9fe3b6; border-color: #2c5a3a; }
+html[data-theme="dark"] .flash-info { background: #1d2742; color: #b3c8f7; border-color: #33477a; }
+
+/* Branded 404 / 403 page (uses theme variables, so dark mode works) */
+.not-found {
+  max-width: 620px; margin: 34px auto 10px; text-align: center;
+  padding: 46px 30px 42px; background: var(--surface);
+}
+.not-found-mark { width: 58px; height: 58px; border-radius: 18px; margin: 0 auto 6px; }
+.not-found-mark svg { width: 31px; height: 31px; }
+.not-found-code {
+  font-family: var(--font-display); font-weight: 800; line-height: 1.05;
+  font-size: clamp(72px, 18vw, 118px); letter-spacing: -2px;
+  background: linear-gradient(120deg, var(--brand), var(--accent));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.not-found-title { margin: 6px 0 10px; }
+.not-found-text { color: var(--muted); max-width: 460px; margin: 0 auto; }
+.not-found-actions { justify-content: center; margin-top: 24px; }
+
+@media (max-width: 900px) {
+  .two-col, .cart-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 680px) {
+  .menu-item { padding: 16px; gap: 12px; }
+  .bill-card, .card.form { padding: 18px 16px; }
+  .qty-controls { gap: 6px; }
+  .qty-controls button { width: 32px; height: 32px; }
+  .qty-controls > span { min-width: 14px; }
+  .line-total { min-width: 0; font-size: 15px; }
+  .coupon-row { gap: 8px; }
+  .coupon-row .btn { padding-inline: 16px; }
+  .actions .btn { flex: 1 1 auto; padding-inline: 14px; }
+  .not-found { padding: 36px 20px 34px; margin-top: 18px; }
+  .not-found-actions .btn { flex: 1 1 100%; }
+}
