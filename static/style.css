@@ -1137,6 +1137,9 @@ html[data-theme="dark"] .flash-info { background: #1d2742; color: #b3c8f7; borde
   .header .theme-toggle { order: 2; margin-left: auto; width: 40px; height: 40px; }
   .header .cart-link { order: 3; }
   .header .nav a:not(.cart-link) { order: 4; }
+  /* Force the page links onto their own row (otherwise the first
+     link squeezes beside the cart when it happens to fit) */
+  .header::after { content: ""; order: 3; flex-basis: 100%; height: 0; }
   .header .nav a:first-child { display: none; }
   .nav a {
     display: inline-flex; align-items: center;
