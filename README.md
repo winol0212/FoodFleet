@@ -74,7 +74,7 @@ the dashboards and charts look alive immediately.
 | Layer | Technology |
 |---|---|
 | Backend | Python, Flask |
-| Database | SQLite via Flask-SQLAlchemy (swap `DATABASE_URL` for PostgreSQL/MySQL) |
+| Database | SQLite via Flask-SQLAlchemy (primary); optional Neon Postgres snapshot backup via `NEON_DATABASE_URL` |
 | Frontend | Jinja templates, vanilla CSS/JS, Chart.js (CDN) |
 | Server | Gunicorn |
 | Hosting | Render-ready (free tier) |
@@ -105,16 +105,74 @@ seeded automatically. Delete that file to reset the demo data.
 
 - Build command: `pip install -r requirements.txt`
 - Start command: `gunicorn wsgi:app`
-- Optional environment variable: `SECRET_KEY`
+- Optional environment variables: `SECRET_KEY`, `NEON_DATABASE_URL`
+  (see below)
 
 Note: on free hosting the SQLite file resets when the instance restarts, so
-demo data re-seeds fresh — ideal for a portfolio demo.
+demo data re-seeds fresh — ideal for a portfolio demo. Set
+`NEON_DATABASE_URL` (below) if you want the data to survive restarts.
+
+## Database: SQLite primary, Neon backup
+
+SQLite is the primary database: the app reads and writes the local
+`foodfleet.db` file exactly as before, and with no extra configuration
+nothing changes.
+
+If `NEON_DATABASE_URL` is set, the app also keeps **backup snapshots** of
+that SQLite file in a Neon Postgres table (`foodfleet_sqlite_backups`:
+timestamp, SHA-256 checksum, gzip-compressed snapshot as `bytea`, newest
+10 kept, unchanged databases not re-uploaded):
+
+- A snapshot is taken shortly after startup, in a background thread after
+  writes (debounced/throttled, so requests never wait for Neon), and
+  periodically retried if a backup failed. If Neon is down, the failure is
+  only logged — the app keeps running on SQLite.
+- On boot, if the local SQLite file is missing or empty (for example
+  after a Render free-tier restart wiped the disk) and a snapshot exists
+  in Neon, the newest snapshot is restored before seeding, so accounts,
+  orders and menu edits survive restarts. If local data already exists,
+  it is never overwritten.
+- Manual backup: log in as admin and `POST /admin/backup`
+  (`GET /admin/backup/status` shows the last result), or run
+  `python -m neon_backup backup` (also `status`, and `restore --force`).
+
+### Enable it on Render
+
+1. Create a free project at [neon.tech](https://neon.tech) and copy its
+   Postgres connection string (it looks like
+   `postgresql://user:password@host/dbname?sslmode=require`). Treat it
+   like a password — never commit it to GitHub.
+2. In Render, open the **FoodFleet** service → **Environment** →
+   **Add Environment Variable**: key `NEON_DATABASE_URL`, value = the
+   Neon connection string. Save (Render redeploys/restarts the service).
+3. After the restart, the first snapshot is stored automatically; later
+   writes are backed up in the background. (`BACKUP_DATABASE_URL` is
+   accepted as an alias.)
+
+### Limitations
+
+- This is snapshot backup, not live replication: writes made after the
+  last successful snapshot (debounce window is ~15 seconds, minimum
+  interval ~60 seconds by default; tune with
+  `NEON_BACKUP_DEBOUNCE_SECONDS` / `NEON_BACKUP_MIN_INTERVAL_SECONDS` /
+  `NEON_BACKUP_INTERVAL_SECONDS` / `NEON_BACKUP_RETENTION`) can be lost
+  if the instance dies before the next snapshot.
+- Restore happens only into a missing/empty local database; it never
+  merges with or overwrites existing local data.
+- Designed for a single app instance/worker (the Render free-tier
+  default). Multiple workers would each snapshot the same file —
+  harmless but wasteful — and could race a restore on a cold start.
+- A snapshot contains the whole demo database, including password
+  hashes, so keep the Neon project private and its connection string
+  secret. Snapshot size counts against Neon's storage quota (the demo
+  database compresses to well under 1 MB).
 
 ## Project structure
 
 ```
 FoodFleet/
 ├── app.py                  # models, routes, seeding (single-file backend)
+├── neon_backup.py          # SQLite -> Neon snapshot backup/restore + CLI
 ├── wsgi.py                 # production entry point
 ├── requirements.txt
 ├── templates/

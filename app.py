@@ -3,6 +3,12 @@
 Full-stack demo application built with Flask + SQLAlchemy + SQLite.
 Roles: customer, restaurant owner, admin. The demo database is seeded
 automatically on first run (restaurants, menus, users, sample orders).
+
+SQLite is the primary database. If NEON_DATABASE_URL is set, snapshots
+of the SQLite file are backed up to Neon Postgres in the background and
+restored on boot when the local file is missing/empty (see
+neon_backup.py and the README). Without that variable, behaviour is
+exactly as before.
 """
 import csv
 import io
@@ -16,7 +22,10 @@ from flask import (Flask, Response, abort, flash, jsonify, redirect,
                    render_template, request, send_from_directory, session,
                    url_for)
 from flask_sqlalchemy import SQLAlchemy
+from sqlalchemy import event as sa_event
 from werkzeug.security import check_password_hash, generate_password_hash
+
+import neon_backup
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -27,6 +36,13 @@ app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get(
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
 db = SQLAlchemy(app)
+
+# SQLite stays primary; Neon (when NEON_DATABASE_URL is set) only holds
+# background snapshots of this file. Inert when the variable is unset.
+SQLITE_DB_PATH = neon_backup.sqlite_path_from_uri(
+    app.config['SQLALCHEMY_DATABASE_URI'], BASE_DIR)
+backup_manager = neon_backup.BackupManager(SQLITE_DB_PATH,
+                                           logger=app.logger)
 
 ORDER_STATUSES = ['Placed', 'Preparing', 'On the way', 'Delivered']
 COUPONS = {
@@ -203,6 +219,24 @@ def login_required(role=None):
             return view(*args, **kwargs)
         return wrapped
     return decorator
+
+
+# Schedule a Neon snapshot after writes. Both hooks only set a flag on
+# the background backup thread, so they can never block or fail a
+# request; with no NEON_DATABASE_URL set they are no-ops.
+try:
+    sa_event.listen(db.session, 'after_commit',
+                    lambda session: backup_manager.schedule('commit'))
+except Exception:  # pragma: no cover - after_request hook still covers us
+    pass
+
+
+@app.after_request
+def _schedule_neon_backup(response):
+    if request.method in ('POST', 'PUT', 'PATCH', 'DELETE') \
+            and response.status_code < 400:
+        backup_manager.schedule('write')
+    return response
 
 
 def get_cart():
@@ -1211,6 +1245,26 @@ def admin_toggle_restaurant(restaurant_id):
     return redirect(url_for('admin_dashboard'))
 
 
+@app.route('/admin/backup', methods=['POST'])
+@login_required('admin')
+def admin_backup_now():
+    """Manual Neon backup trigger (admin only)."""
+    result = backup_manager.backup_now_sync()
+    if result.get('ok'):
+        status = 200
+    elif not result.get('configured'):
+        status = 503
+    else:
+        status = 502
+    return jsonify(result), status
+
+
+@app.route('/admin/backup/status')
+@login_required('admin')
+def admin_backup_status():
+    return jsonify(backup_manager.status())
+
+
 # ------------------------------------------------------------ error pages
 @app.errorhandler(404)
 def page_not_found(error):
@@ -1505,7 +1559,13 @@ def seed():
 
 
 with app.app_context():
+    # Restore the newest Neon snapshot first if the local SQLite file is
+    # missing/empty (no-op without NEON_DATABASE_URL, when local data
+    # exists, or when Neon is unreachable), then seed idempotently.
+    neon_backup.restore_if_needed(SQLITE_DB_PATH, logger=app.logger)
     seed()
+
+backup_manager.start()
 
 
 if __name__ == '__main__':

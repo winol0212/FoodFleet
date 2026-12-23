@@ -6,3 +6,7 @@ venv/
 *.db
 instance/
 .DS_Store
+*.db-journal
+*.db-wal
+*.db-shm
+*.db.pre-restore-*

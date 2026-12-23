@@ -1,3 +1,7 @@
 flask
 flask-sqlalchemy
 gunicorn
+# Neon Postgres backup snapshots (only used when NEON_DATABASE_URL is set;
+# SQLite remains the primary database). psycopg 3 is the maintained
+# successor to psycopg2 and ships binary wheels for Render's Python.
+psycopg[binary]
