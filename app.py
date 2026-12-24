@@ -1,8 +1,13 @@
 """FoodFleet — Food Delivery Platform.
 
 Full-stack demo application built with Flask + SQLAlchemy + SQLite.
-Roles: customer, restaurant owner, admin. The demo database is seeded
-automatically on first run (restaurants, menus, users, sample orders).
+Roles: customer, restaurant owner, admin. Rich demo data (12 restaurants,
+15 customers, 6 owners, 172 orders over the last 4 weeks, reviews,
+favourites, saved addresses) is seeded idempotently on every boot, keyed
+by email / restaurant name / dish name / order seed_key, so a fresh
+database, a reboot and a Neon restore all converge to the same filled
+demo without duplicates. Seeded order timestamps are refreshed relative
+to boot (IST) so analytics always show a live last 14/30 days.
 
 SQLite is the primary database. If NEON_DATABASE_URL is set, snapshots
 of the SQLite file are backed up to Neon Postgres in the background and
@@ -15,7 +20,7 @@ import io
 import os
 import random
 from collections import Counter
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from functools import wraps
 
 from flask import (Flask, Response, abort, flash, jsonify, redirect,
@@ -54,6 +59,16 @@ COUPONS = {
 DELIVERY_FEE = 40
 GST_RATE = 0.05
 
+# All stored timestamps are naive Asia/Kolkata (IST) wall-clock times, so
+# templates can display them directly with an "IST" label and owner
+# analytics (today, peak hours) line up with Mangaluru local time.
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def now_ist():
+    return datetime.now(IST).replace(tzinfo=None)
+
+
 
 # ---------------------------------------------------------------- models
 class User(db.Model):
@@ -62,7 +77,7 @@ class User(db.Model):
     email = db.Column(db.String(120), unique=True, nullable=False)
     password_hash = db.Column(db.String(255), nullable=False)
     role = db.Column(db.String(20), nullable=False, default='customer')
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=now_ist)
 
     def set_password(self, password):
         self.password_hash = generate_password_hash(password)
@@ -121,7 +136,11 @@ class Order(db.Model):
     gst = db.Column(db.Integer, default=0)
     discount = db.Column(db.Integer, default=0)
     total = db.Column(db.Integer, default=0)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=now_ist)
+    # Stable key for rich demo-seed orders (NULL for real customer
+    # orders); makes re-seeding after a reboot / Neon restore a no-op
+    # instead of duplicating history.
+    seed_key = db.Column(db.String(80), unique=True, nullable=True)
     user = db.relationship('User', backref='orders')
     restaurant = db.relationship('Restaurant', backref='orders')
     items = db.relationship('OrderItem', backref='order',
@@ -148,7 +167,7 @@ class FavouriteRestaurant(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
     restaurant_id = db.Column(db.Integer, db.ForeignKey('restaurant.id'),
                               nullable=False)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=now_ist)
     __table_args__ = (db.UniqueConstraint('user_id', 'restaurant_id'),)
     restaurant = db.relationship('Restaurant')
 
@@ -158,7 +177,7 @@ class FavouriteDish(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
     menu_item_id = db.Column(db.Integer, db.ForeignKey('menu_item.id'),
                              nullable=False)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=now_ist)
     __table_args__ = (db.UniqueConstraint('user_id', 'menu_item_id'),)
     item = db.relationship('MenuItem')
 
@@ -169,7 +188,7 @@ class SavedAddress(db.Model):
     label = db.Column(db.String(30), default='Home')
     address = db.Column(db.String(260), nullable=False)
     is_default = db.Column(db.Boolean, default=False)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=now_ist)
 
 
 class Review(db.Model):
@@ -179,7 +198,7 @@ class Review(db.Model):
     restaurant_id = db.Column(db.Integer, db.ForeignKey('restaurant.id'))
     rating = db.Column(db.Integer, default=5)
     comment = db.Column(db.String(300), default='')
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=now_ist)
     user = db.relationship('User')
 
 
@@ -356,6 +375,14 @@ DISH_IMAGES = [
     (('ice cream', 'gadbad'), 'photo-1563805042-7684c019e1cb'),
     (('lava cake', 'cake'), 'photo-1578985545062-69928b1d9587'),
     (('kesari', 'meetha'), 'photo-1551024506-0bccd828d307'),
+    (('kebab', 'tikka', 'tandoori'), 'photo-1569058242253-92a9c755a0ec'),
+    (('appam', 'puttu', 'pathiri'), 'photo-1589301760014-d929f3979dbc'),
+    (('vada', 'bonda', 'pakoda', 'bajji'), 'photo-1606525437679-037aca74a3e9'),
+    (('sandwich', 'wrap', 'toast'), 'photo-1568901346375-23c9450c58cd'),
+    (('salad', 'chaat'), 'photo-1546069901-ba9599a7e63c'),
+    (('chai', 'tea', 'cappuccino', 'latte'), 'photo-1509042239860-f550ce710b93'),
+    (('paratha', 'kulcha', 'roti', 'chapati'), 'photo-1509440159596-0249088772ff'),
+    (('dal', 'sambar', 'rasam'), 'photo-1585937421612-70a008356fbe'),
 ]
 CATEGORY_IMAGES = {
     'Starters': 'photo-1569058242253-92a9c755a0ec',
@@ -848,7 +875,7 @@ def tracking_info(order):
                'initials': ''.join(w[0] for w in name.split()).upper(),
                'rating': round(4.6 + (order.id % 4) * 0.1, 1),
                'trips': 900 + (order.id * 137) % 2400}
-    elapsed = max(0.0, (datetime.utcnow() - order.created_at)
+    elapsed = max(0.0, (now_ist() - order.created_at)
                   .total_seconds() / 60)
     total_mins = order.restaurant.delivery_mins or 35
     if order.status == 'Delivered':
@@ -1043,21 +1070,34 @@ def owner_dashboard():
     ids = [r.id for r in restaurants]
     orders = (Order.query.filter(Order.restaurant_id.in_(ids))
               .order_by(Order.created_at.desc()).all()) if ids else []
-    today = datetime.utcnow().date()
+    today = now_ist().date()
     todays = [o for o in orders if o.created_at.date() == today
               and o.status != 'Cancelled']
     revenue_today = sum(o.total for o in todays)
     pending = [o for o in orders if o.status in ORDER_STATUSES[:3]]
     status_counts = {s: sum(1 for o in orders if o.status == s)
                      for s in ORDER_STATUSES}
-    labels, revenue_series = [], []
-    for days_ago in range(6, -1, -1):
-        day = today - timedelta(days=days_ago)
-        labels.append(day.strftime('%a %d %b'))
-        revenue_series.append(sum(
-            o.total for o in orders
-            if o.created_at.date() == day and o.status != 'Cancelled'))
-    # Analytics: top-selling dishes + peak order hours (own restaurants).
+    def revenue_window(days):
+        labels, series = [], []
+        for days_ago in range(days - 1, -1, -1):
+            day = today - timedelta(days=days_ago)
+            labels.append(day.strftime('%a %d %b') if days <= 14
+                          else day.strftime('%d %b'))
+            series.append(sum(
+                o.total for o in orders
+                if o.created_at.date() == day
+                and o.status != 'Cancelled'))
+        return labels, series
+
+    labels14, revenue14 = revenue_window(14)
+    labels30, revenue30 = revenue_window(30)
+    last30 = [o for o in orders
+              if o.created_at.date() > today - timedelta(days=30)
+              and o.status != 'Cancelled']
+    reviews = [r for r in Review.query.filter(
+        Review.restaurant_id.in_(ids)).all()] if ids else []
+    # Analytics: top-selling dishes + peak order hours (own restaurants,
+    # hours are IST because stored timestamps are IST wall-clock).
     dish_stats = {}
     for order in orders:
         if order.status == 'Cancelled':
@@ -1069,7 +1109,7 @@ def owner_dashboard():
             entry['revenue'] += line.price * line.qty
     top_dishes = sorted(dish_stats.values(),
                         key=lambda d: (d['qty'], d['revenue']),
-                        reverse=True)[:5]
+                        reverse=True)[:8]
     hour_counts = [0] * 24
     for order in orders:
         if order.status != 'Cancelled':
@@ -1080,9 +1120,16 @@ def owner_dashboard():
         'owner_dashboard.html', restaurants=restaurants, orders=orders[:8],
         kpis={'today_orders': len(todays), 'revenue_today': revenue_today,
               'avg_value': round(revenue_today / len(todays)) if todays else 0,
-              'pending': len(pending)},
-        status_labels=list(status_counts), status_values=list(status_counts.values()),
-        day_labels=labels, revenue_series=revenue_series,
+              'pending': len(pending),
+              'orders_30d': len(last30),
+              'revenue_30d': sum(o.total for o in last30),
+              'avg_rating': (round(sum(r.rating for r in reviews)
+                                   / len(reviews), 1) if reviews else '-'),
+              'review_count': len(reviews)},
+        status_labels=list(status_counts),
+        status_values=list(status_counts.values()),
+        day_labels=labels14, revenue_series=revenue14,
+        day_labels30=labels30, revenue_series30=revenue30,
         top_dishes=top_dishes, hour_labels=hour_labels,
         hour_counts=hour_counts)
 
@@ -1095,7 +1142,7 @@ def owner_export_csv():
               .order_by(Order.created_at).all()) if ids else []
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(['order_id', 'date', 'restaurant', 'customer', 'items',
+    writer.writerow(['order_id', 'date_ist', 'restaurant', 'customer', 'items',
                      'status', 'payment_method', 'coupon', 'subtotal',
                      'delivery_fee', 'gst', 'discount', 'total', 'address'])
     for order in orders:
@@ -1223,15 +1270,54 @@ def owner_advance(order_id):
 @login_required('admin')
 def admin_dashboard():
     orders = Order.query.order_by(Order.created_at.desc()).all()
+    today = now_ist().date()
+    live_orders = [o for o in orders if o.status != 'Cancelled']
+    last30 = [o for o in live_orders
+              if o.created_at.date() > today - timedelta(days=30)]
+    labels14, revenue14 = [], []
+    for days_ago in range(13, -1, -1):
+        day = today - timedelta(days=days_ago)
+        labels14.append(day.strftime('%a %d %b'))
+        revenue14.append(sum(o.total for o in live_orders
+                             if o.created_at.date() == day))
+    status_counts = {st: sum(1 for o in orders if o.status == st)
+                     for st in ORDER_STATUSES + ['Cancelled']}
+    per_restaurant = {}
+    for order in live_orders:
+        entry = per_restaurant.setdefault(
+            order.restaurant.name,
+            {'name': order.restaurant.name, 'orders': 0, 'revenue': 0})
+        entry['orders'] += 1
+        entry['revenue'] += order.total
+    top_restaurants = sorted(per_restaurant.values(),
+                             key=lambda r: r['revenue'], reverse=True)[:6]
     stats = {
         'users': User.query.count(),
+        'customers': User.query.filter_by(role='customer').count(),
+        'owners': User.query.filter_by(role='owner').count(),
         'restaurants': Restaurant.query.count(),
+        'dishes': MenuItem.query.count(),
         'orders': len(orders),
-        'revenue': sum(o.total for o in orders if o.status != 'Cancelled'),
+        'orders_30d': len(last30),
+        'revenue': sum(o.total for o in live_orders),
+        'revenue_30d': sum(o.total for o in last30),
+        'avg_value': (round(sum(o.total for o in live_orders)
+                            / len(live_orders)) if live_orders else 0),
+        'delivered': status_counts['Delivered'],
+        'cancelled': status_counts['Cancelled'],
+        'pending': sum(status_counts[st] for st in ORDER_STATUSES[:3]),
+        'reviews': Review.query.count(),
+        'favourites': (FavouriteRestaurant.query.count()
+                       + FavouriteDish.query.count()),
+        'coupons_used': sum(1 for o in orders if o.coupon),
     }
     return render_template('admin.html', stats=stats,
                            restaurants=Restaurant.query.all(),
-                           orders=orders[:15])
+                           orders=orders[:15],
+                           day_labels=labels14, revenue_series=revenue14,
+                           status_labels=list(status_counts),
+                           status_values=list(status_counts.values()),
+                           top_restaurants=top_restaurants)
 
 
 @app.route('/admin/restaurant/<int:restaurant_id>/toggle', methods=['POST'])
@@ -1329,6 +1415,24 @@ RESTAURANT_IMAGES = {
     'Burger Barn':
         'https://images.unsplash.com/photo-1568901346375-23c9450c58cd'
         '?auto=format&fit=crop&w=900&q=80',
+    'Kudla Kitchen':
+        'https://images.unsplash.com/photo-1615141982883-c7ad0e69fd62'
+        '?auto=format&fit=crop&w=900&q=80',
+    'Green Leaf Pure Veg':
+        'https://images.unsplash.com/photo-1546833999-b9f581a1996d'
+        '?auto=format&fit=crop&w=900&q=80',
+    'Coastal Biryani Co.':
+        'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8'
+        '?auto=format&fit=crop&w=900&q=80',
+    'Cafe Kudla Brew':
+        'https://images.unsplash.com/photo-1509042239860-f550ce710b93'
+        '?auto=format&fit=crop&w=900&q=80',
+    'Malabar Coast':
+        'https://images.unsplash.com/photo-1585937421612-70a008356fbe'
+        '?auto=format&fit=crop&w=900&q=80',
+    'Tandoori Nights':
+        'https://images.unsplash.com/photo-1569058242253-92a9c755a0ec'
+        '?auto=format&fit=crop&w=900&q=80',
 }
 
 MENU = {
@@ -1388,7 +1492,141 @@ MENU = {
         ('Chicken Wings (6 pc)', 'BBQ glazed wings', 249, 'Sides', False, False),
         ('Cold Coffee', 'Blended cold coffee with ice cream', 149, 'Beverages', True, False),
         ('KitKat Shake', 'Chocolate wafer milkshake', 179, 'Beverages', True, True)]),
+    'Kudla Kitchen': ('Mangalorean, Seafood', 'Kankanady', 4.7, 28, 650,
+                      'Tulu Nadu flavours, ghee roast to gadbad', 'g1', [
+        ('Kori Rotti', 'Crisp rice wafers with spicy chicken curry', 300, 'Main Course', False, True),
+        ('Anjal Tawa Fry', 'King fish marinated in coastal spices', 360, 'Starters', False, True),
+        ('Chicken Sukka', 'Dry chicken masala with coconut and curry leaves', 290, 'Starters', False, False),
+        ('Neer Dosa (4 pc)', 'Paper-soft rice crepes with chutney', 120, 'Breakfast', True, False),
+        ('Prawn Ghee Roast', 'Prawns tossed in fiery ghee masala', 390, 'Starters', False, True),
+        ('Fish Curry Rice', 'Red rice with tangy fish curry', 270, 'Main Course', False, False),
+        ('Chicken Biryani Kudla Style', 'Coastal masala layered biryani', 300, 'Biryani', False, False),
+        ('Gadbad Ice Cream', 'Layered Mangaluru sundae with jelly and nuts', 170, 'Desserts', True, True)]),
+    'Green Leaf Pure Veg': ('South Indian, Pure Veg, Thali', 'Valencia', 4.5, 24, 400,
+                            'Pure veg thalis, dosas and filter coffee', 'g2', [
+        ('Special Veg Thali', 'Rice, dal, sambar, palya, curd, papad and sweet', 220, 'Main Course', True, True),
+        ('Rava Masala Dosa', 'Crisp rava dosa with potato palya', 140, 'Breakfast', True, True),
+        ('Paneer Butter Masala', 'Creamy tomato gravy with paneer', 260, 'Main Course', True, True),
+        ('Veg Fried Rice', 'Smoky wok rice with garden vegetables', 190, 'Rice', True, False),
+        ('Gobi Manchurian', 'Crisp cauliflower in manchurian sauce', 200, 'Starters', True, False),
+        ('Butter Naan (2 pc)', 'Soft tandoor naan with butter', 90, 'Breads', True, False),
+        ('Filter Coffee', 'Frothy strong South Indian coffee', 50, 'Beverages', True, True),
+        ('Kesari Bath', 'Saffron semolina sweet with cashew', 70, 'Desserts', True, False)]),
+    'Coastal Biryani Co.': ('Biryani, Mughlai', 'Deralakatte', 4.4, 34, 620,
+                            'Dum biryanis, kebabs and falooda shakes', 'g3', [
+        ('Hyderabadi Chicken Biryani', 'Dum basmati with mirchi salan and raita', 310, 'Biryani', False, True),
+        ('Mutton Dum Biryani', 'Slow-cooked mutton layered with saffron rice', 399, 'Biryani', False, True),
+        ('Egg Biryani', 'Masala eggs over fragrant dum rice', 220, 'Biryani', False, False),
+        ('Veg Dum Biryani', 'Vegetables and whole spices, sealed and steamed', 210, 'Biryani', True, False),
+        ('Chicken Tikka Kebab', 'Charcoal tikka with mint chutney', 270, 'Starters', False, True),
+        ('Paneer Tikka Kebab', 'Smoky paneer tikka with peppers', 250, 'Starters', True, False),
+        ('Butter Chicken', 'Creamy makhani chicken curry', 330, 'Main Course', False, False),
+        ('Falooda Shake', 'Rose falooda milkshake with basil seeds', 180, 'Beverages', True, True)]),
+    'Cafe Kudla Brew': ('Cafe, Continental', 'Kadri', 4.3, 26, 550,
+                        'Coffee, sandwiches, pasta and bakes', 'g4', [
+        ('Cappuccino', 'Double shot with steamed milk foam', 149, 'Beverages', True, True),
+        ('Cold Coffee Shake', 'Blended cold coffee with ice cream', 179, 'Beverages', True, True),
+        ('Grilled Veg Sandwich', 'Triple-layer sandwich with mint mayo', 169, 'Sides', True, True),
+        ('Chicken Club Sandwich', 'Grilled chicken, egg and cheese layers', 219, 'Sides', False, False),
+        ('Alfredo Pasta', 'Creamy white sauce penne', 279, 'Pasta', True, False),
+        ('Arrabbiata Pasta', 'Spicy tomato basil penne', 259, 'Pasta', True, False),
+        ('Peri Peri Fries', 'Fries dusted with peri peri spice', 129, 'Sides', True, False),
+        ('Choco Lava Cake', 'Molten centre chocolate cake', 119, 'Desserts', True, True)]),
+    'Malabar Coast': ('Kerala, Seafood', 'Pumpwell', 4.6, 31, 680,
+                      'Malabar curries, appam and fish fry', 'g5', [
+        ('Malabar Fish Curry', 'Coconut and kokum fish curry with red rice', 340, 'Main Course', False, True),
+        ('Appam with Chicken Stew', 'Lacy appam with mild coconut chicken stew', 290, 'Main Course', False, True),
+        ('Prawn Fry', 'Spiced prawns shallow-fried with curry leaves', 370, 'Starters', False, True),
+        ('Kerala Chicken Biryani', 'Short-grain rice biryani with fried onions', 300, 'Biryani', False, False),
+        ('Veg Stew with Appam', 'Mixed veg coconut stew with appam', 230, 'Main Course', True, False),
+        ('Fish Thali Kerala Style', 'Fish fry, curry, thoran, rice and payasam', 360, 'Main Course', False, True),
+        ('Sol Kadhi', 'Kokum coconut cooler', 90, 'Beverages', True, False),
+        ('Tender Coconut Ice Cream', 'Coconut ice cream with malai pieces', 160, 'Desserts', True, False)]),
+    'Tandoori Nights': ('North Indian, Tandoor', 'Surathkal', 4.2, 33, 600,
+                        'Tandoori starters, curries and kulchas', 'g6', [
+        ('Tandoori Chicken (Half)', 'Clay-oven chicken with mint chutney', 340, 'Starters', False, True),
+        ('Chicken Tikka', 'Smoky tikka pieces with onion rings', 280, 'Starters', False, True),
+        ('Paneer Tikka', 'Charred paneer with peppers', 260, 'Starters', True, False),
+        ('Dal Tadka', 'Yellow dal with ghee garlic tadka', 210, 'Main Course', True, False),
+        ('Butter Chicken', 'Creamy tomato makhani gravy', 330, 'Main Course', False, True),
+        ('Chicken Biryani', 'Dum biryani with raita and salan', 300, 'Biryani', False, False),
+        ('Garlic Kulcha (2 pc)', 'Tandoor kulcha with garlic butter', 110, 'Breads', True, True),
+        ('Sweet Lassi Shake', 'Thick Punjabi sweet lassi', 130, 'Beverages', True, False)]),
 }
+
+
+# ------------------------------------------------------- rich demo seed
+# Keyed, idempotent seeding: users by email, restaurants by name, dishes
+# by (restaurant, name), saved addresses by (user, label), favourites by
+# their unique constraints and orders by Order.seed_key. Running seed()
+# on a fresh database, on reboot, or after a Neon snapshot restore
+# therefore converges to the same rich demo data with no duplicates.
+# Seeded order timestamps are refreshed relative to boot (IST) on every
+# run so "today", the last-14/30-day revenue charts and peak hours are
+# always full; real customer orders (seed_key NULL) are never touched,
+# and a seeded order's status is never reset (owner progress sticks).
+SEED_CUSTOMERS = [
+    ('Demo Customer', 'customer@example.com', 'MG Road'),
+    ('Ananya Rao', 'ananya@example.com', 'Kadri'),
+    ('Rahul Patil', 'rahul@example.com', 'Bejai'),
+    ('Sneha Kulkarni', 'sneha@example.com', 'Falnir'),
+    ('Arjun Mehta', 'arjun@example.com', 'Attavar'),
+    ('Kavya Hegde', 'kavya@example.com', 'Kankanady'),
+    ('Vikram Rao', 'vikram@example.com', 'Valencia'),
+    ('Ishita Sharma', 'ishita@example.com', 'Kodialbail'),
+    ('Manoj Kumar', 'manoj@example.com', 'Urwa'),
+    ('Pooja Bhat', 'pooja@example.com', 'Mannagudda'),
+    ('Aditya Verma', 'aditya@example.com', 'Pumpwell'),
+    ('Nisha Fernandes', 'nisha@example.com', 'Hampankatta'),
+    ('Karthik Iyer', 'karthik@example.com', 'Balmatta'),
+    ('Sana Khan', 'sana@example.com', 'Deralakatte'),
+    ('Deepak Poojary', 'deepak@example.com', 'Surathkal'),
+]
+SEED_OWNERS = [
+    ('Demo Owner', 'owner@example.com'),
+    ('Priya Shetty', 'priya@example.com'),
+    ('Rohan Dsouza', 'rohan@example.com'),
+    ('Meera Pai', 'meera@example.com'),
+    ('Kiran Acharya', 'kiran@example.com'),
+    ('Divya Nair', 'divya@example.com'),
+]
+RESTAURANT_OWNERS = {
+    'Coastal Curry House': 'owner@example.com',
+    'Udupi Sagar Veg': 'owner@example.com',
+    'Kudla Kitchen': 'owner@example.com',
+    'Biryani Blues': 'priya@example.com',
+    'Pizza Port': 'priya@example.com',
+    'Dragon Wok': 'priya@example.com',
+    'Burger Barn': 'priya@example.com',
+    'Green Leaf Pure Veg': 'meera@example.com',
+    'Coastal Biryani Co.': 'rohan@example.com',
+    'Tandoori Nights': 'rohan@example.com',
+    'Malabar Coast': 'kiran@example.com',
+    'Cafe Kudla Brew': 'divya@example.com',
+}
+# Exact seeded-order counts per restaurant / customer (172 total), so
+# every restaurant, customer and the demo owner's analytics are full.
+SEED_ORDERS_PER_RESTAURANT = {
+    'Coastal Curry House': 24, 'Udupi Sagar Veg': 19, 'Kudla Kitchen': 19,
+    'Biryani Blues': 14, 'Pizza Port': 12, 'Dragon Wok': 11,
+    'Burger Barn': 11, 'Green Leaf Pure Veg': 15,
+    'Coastal Biryani Co.': 12, 'Cafe Kudla Brew': 10,
+    'Malabar Coast': 15, 'Tandoori Nights': 10,
+}
+REVIEW_COMMENTS = [
+    'Food arrived hot and fresh. Loved it!',
+    'Great taste, quick delivery.',
+    'Good portions for the price.',
+    'Will definitely order again.',
+    'Packaging was neat and the food tasted fresh.',
+    'One of the best meals I have had in Mangaluru.',
+    'Delivery was fast and flavours were spot on.',
+    'Generous quantity, perfect spice level.',
+    'Ordered for the family, everyone loved it.',
+    'Consistent quality every single time.',
+    'Tasted just like a home-cooked coastal meal.',
+    'Good value for money, will reorder soon.',
+]
 
 
 def _ensure_columns():
@@ -1403,6 +1641,7 @@ def _ensure_columns():
         'restaurant': [('image_url', "VARCHAR(500) DEFAULT ''")],
         'menu_item': [('image_url', "VARCHAR(500) DEFAULT ''")],
         'order_item': [('customization', "VARCHAR(300) DEFAULT ''")],
+        'order': [('seed_key', 'VARCHAR(80)')],
     }
     inspector = inspect(db.engine)
     existing_tables = set(inspector.get_table_names())
@@ -1414,148 +1653,297 @@ def _ensure_columns():
             if name not in present:
                 with db.engine.begin() as conn:
                     conn.execute(text(
-                        f'ALTER TABLE {table} ADD COLUMN {name} {ddl}'))
+                        f'ALTER TABLE "{table}" ADD COLUMN {name} {ddl}'))
+    if 'order' in existing_tables:
+        # Unique index enforces the seed key on upgraded databases too
+        # (multiple NULLs for real orders are allowed in SQLite).
+        try:
+            with db.engine.begin() as conn:
+                conn.execute(text(
+                    'CREATE UNIQUE INDEX IF NOT EXISTS ix_order_seed_key '
+                    'ON "order" (seed_key)'))
+        except Exception:  # pragma: no cover - seed() still checks keys
+            app.logger.exception('seed_key index creation failed')
 
 
-def _backfill_restaurant_images():
-    """Set cover photos on existing seeded restaurants (idempotent)."""
-    changed = False
-    for name, url in RESTAURANT_IMAGES.items():
-        restaurant = Restaurant.query.filter_by(name=name).first()
-        if restaurant is not None and restaurant.image_url != url:
-            restaurant.image_url = url
-            changed = True
-    if changed:
-        db.session.commit()
+def _seed_order_specs(rng):
+    """Deterministic 172-order plan: (restaurant, customer email,
+    days_ago or None for today, status, hours_ago for today's orders)."""
+    today_plan = [
+        ('Coastal Curry House', 'customer@example.com', 'Preparing', 0.4),
+        ('Udupi Sagar Veg', 'customer@example.com', 'On the way', 0.8),
+        ('Kudla Kitchen', 'ananya@example.com', 'Placed', 0.25),
+        ('Coastal Curry House', 'kavya@example.com', 'Delivered', 3.5),
+        ('Green Leaf Pure Veg', 'customer@example.com', 'Preparing', 1.2),
+        ('Malabar Coast', 'rahul@example.com', 'Delivered', 5.0),
+        ('Pizza Port', 'sana@example.com', 'On the way', 0.9),
+        ('Kudla Kitchen', 'vikram@example.com', 'Placed', 0.15),
+        ('Biryani Blues', 'pooja@example.com', 'Delivered', 6.0),
+        ('Cafe Kudla Brew', 'arjun@example.com', 'Cancelled', 2.0),
+    ]
+    specs = [(r, c, None, status, hours)
+             for r, c, status, hours in today_plan]
 
-
-def _backfill_dish_images():
-    """Give every dish without a photo a matching one (idempotent)."""
-    changed = False
-    for item in MenuItem.query.all():
-        if not item.image_url:
-            item.image_url = dish_image_url(item.name, item.category)
-            changed = True
-    if changed:
-        db.session.commit()
-
-
-def _backfill_demo_addresses():
-    """Seed saved addresses for the demo customer if they have none."""
-    customer = User.query.filter_by(email='customer@example.com').first()
-    if customer and not SavedAddress.query.filter_by(
-            user_id=customer.id).first():
-        db.session.add_all([
-            SavedAddress(user_id=customer.id, label='Home',
-                         address='Demo Home, MG Road, Mangaluru',
-                         is_default=True),
-            SavedAddress(user_id=customer.id, label='Work',
-                         address='Demo Office, Balmatta, Mangaluru',
-                         is_default=False)])
-        db.session.commit()
+    restaurant_counts = dict(SEED_ORDERS_PER_RESTAURANT)
+    customer_counts = {email: 10 for _n, email, _a in SEED_CUSTOMERS}
+    customer_counts['customer@example.com'] = 30
+    customer_counts['ananya@example.com'] = 11
+    customer_counts['kavya@example.com'] = 11
+    for restaurant, email, _d, _s, _h in specs:
+        restaurant_counts[restaurant] -= 1
+        customer_counts[email] -= 1
+    restaurants = [name for name, count in restaurant_counts.items()
+                   for _ in range(count)]
+    customers = [email for email, count in customer_counts.items()
+                 for _ in range(count)]
+    # Past 4 weeks: 7 yesterday, 6/day for days 2-26, 5 on day 27.
+    days = [1] * 7 + [d for d in range(2, 27) for _ in range(6)] + [27] * 5
+    statuses = ['Delivered'] * 149 + ['Cancelled'] * 13
+    assert len(restaurants) == len(customers) == len(days) \
+        == len(statuses) == 162
+    for pool in (restaurants, customers, days, statuses):
+        rng.shuffle(pool)
+    specs.extend((r, c, d, s, None)
+                 for r, c, d, s in zip(restaurants, customers,
+                                       days, statuses))
+    return specs
 
 
 def seed():
-    """Create tables and demo data if the database is empty (idempotent)."""
+    """Create tables and rich demo data, idempotently (see notes above).
+
+    Safe on a fresh database, on every reboot and after a Neon restore:
+    existing rows are reused by their natural keys, only missing demo
+    rows are added, and seeded order timestamps roll forward to stay
+    relative to boot. Real accounts/orders are never modified.
+    """
     db.create_all()
     _ensure_columns()
-    if User.query.first():
-        _backfill_restaurant_images()
-        _backfill_dish_images()
-        _backfill_demo_addresses()
-        return
-    rng = random.Random(42)
+    rng = random.Random(20261224)
+    now = now_ist()
 
-    def make_user(name, email, password, role):
-        user = User(name=name, email=email, role=role)
-        user.set_password(password)
-        db.session.add(user)
+    # --- users (keyed by email; existing passwords/roles untouched)
+    users = {u.email: u for u in User.query.all()}
+
+    def ensure_user(name, email, password, role, joined_days_ago):
+        user = users.get(email)
+        if user is None:
+            user = User(name=name, email=email, role=role,
+                        created_at=now - timedelta(days=joined_days_ago))
+            user.set_password(password)
+            db.session.add(user)
+            users[email] = user
         return user
 
-    customer = make_user('Demo Customer', 'customer@example.com',
-                         'customer123', 'customer')
-    owner = make_user('Demo Owner', 'owner@example.com', 'owner123', 'owner')
-    make_user('Demo Admin', 'admin@example.com', 'admin123', 'admin')
-    other_owner = make_user('Priya Shetty', 'priya@example.com',
-                            'owner123', 'owner')
-    extra_customers = [
-        make_user(name, email, 'customer123', 'customer')
-        for name, email in [('Ananya Rao', 'ananya@example.com'),
-                            ('Rahul Patil', 'rahul@example.com'),
-                            ('Sneha Kulkarni', 'sneha@example.com'),
-                            ('Arjun Mehta', 'arjun@example.com')]]
+    for idx, (name, email, _area) in enumerate(SEED_CUSTOMERS):
+        ensure_user(name, email, 'customer123', 'customer', 90 - idx * 4)
+    for idx, (name, email) in enumerate(SEED_OWNERS):
+        ensure_user(name, email, 'owner123', 'owner', 120 - idx * 9)
+    ensure_user('Demo Admin', 'admin@example.com', 'admin123', 'admin', 150)
     db.session.flush()
 
-    restaurants = []
-    for idx, (name, data) in enumerate(MENU.items()):
+    # --- restaurants + dishes (keyed by name / restaurant+dish name)
+    restaurants = {r.name: r for r in Restaurant.query.all()}
+    for name, data in MENU.items():
         cuisine, area, rating, mins, cost, tagline, gradient, items = data
-        restaurant = Restaurant(
-            name=name, cuisine=cuisine, area=area, rating=rating,
-            delivery_mins=mins, cost_for_two=cost, tagline=tagline,
-            gradient=gradient, image_url=RESTAURANT_IMAGES.get(name, ''),
-            owner_id=owner.id if idx < 2 else other_owner.id)
+        restaurant = restaurants.get(name)
+        if restaurant is None:
+            restaurant = Restaurant(
+                name=name, cuisine=cuisine, area=area, rating=rating,
+                delivery_mins=mins, cost_for_two=cost, tagline=tagline,
+                gradient=gradient,
+                image_url=RESTAURANT_IMAGES.get(name, ''),
+                owner_id=users[RESTAURANT_OWNERS[name]].id)
+            db.session.add(restaurant)
+            restaurants[name] = restaurant
+        else:
+            if not restaurant.image_url:
+                restaurant.image_url = RESTAURANT_IMAGES.get(name, '')
+            if restaurant.owner_id is None:
+                restaurant.owner_id = users[RESTAURANT_OWNERS[name]].id
+        db.session.flush()
+        # Query directly: restaurant.items may not yet include dishes
+        # added earlier in this same session on a fresh database.
+        existing_dishes = {i.name: i for i in MenuItem.query
+                           .filter_by(restaurant_id=restaurant.id).all()}
         for item_name, desc, price, category, veg, popular in items:
-            restaurant.items.append(MenuItem(
-                name=item_name, description=desc, price=price,
-                category=category, veg=veg, popular=popular,
-                image_url=dish_image_url(item_name, category)))
-        db.session.add(restaurant)
-        restaurants.append(restaurant)
+            dish = existing_dishes.get(item_name)
+            if dish is None:
+                dish = MenuItem(
+                    restaurant_id=restaurant.id, name=item_name,
+                    description=desc, price=price, category=category,
+                    veg=veg, popular=popular,
+                    image_url=dish_image_url(item_name, category))
+                db.session.add(dish)
+                existing_dishes[item_name] = dish
+            elif not dish.image_url:
+                dish.image_url = dish_image_url(item_name, category)
     db.session.flush()
-    db.session.add_all([
-        SavedAddress(user_id=customer.id, label='Home',
-                     address='Demo Home, MG Road, Mangaluru',
-                     is_default=True),
-        SavedAddress(user_id=customer.id, label='Work',
-                     address='Demo Office, Balmatta, Mangaluru',
-                     is_default=False)])
+    for item in MenuItem.query.all():  # owner-added dishes get a photo too
+        if not item.image_url:
+            item.image_url = dish_image_url(item.name, item.category)
 
-    # Historical orders over the last 7 days so dashboards look real.
-    all_customers = [customer] + extra_customers
-    for days_ago in range(6, -1, -1):
-        for _ in range(rng.randint(3, 6)):
-            restaurant = rng.choice(restaurants[:3]) if days_ago < 2 \
-                else rng.choice(restaurants)
-            chosen = rng.sample(restaurant.items, rng.randint(1, 3))
-            created = (datetime.utcnow() - timedelta(days=days_ago)).replace(
-                hour=rng.randint(11, 21), minute=rng.randint(0, 59))
-            if days_ago == 0:
-                status = rng.choice(['Placed', 'Preparing', 'On the way',
-                                     'Delivered', 'Delivered'])
-            else:
-                status = rng.choice(['Delivered'] * 8 + ['Cancelled'])
-            order = Order(
-                user_id=rng.choice(all_customers).id,
-                restaurant_id=restaurant.id, status=status,
-                address='Demo address, Mangaluru',
-                payment_method=rng.choice(['UPI', 'COD', 'Card']),
-                created_at=created)
-            subtotal = 0
-            for item in chosen:
-                qty = rng.randint(1, 2)
-                order.items.append(OrderItem(
-                    menu_item_id=item.id, name=item.name,
-                    price=item.price, qty=qty))
-                subtotal += item.price * qty
-            totals = bill(subtotal)
-            order.subtotal = totals['subtotal']
-            order.delivery_fee = totals['delivery_fee']
-            order.gst = totals['gst']
-            order.total = totals['total']
-            db.session.add(order)
-            db.session.flush()
-            if status == 'Delivered' and rng.random() < 0.4:
+    # --- saved addresses (keyed by user+label; demo pair kept verbatim)
+    work_areas = ['Balmatta', 'Kadri', 'Bejai', 'Falnir', 'Attavar',
+                  'Kankanady', 'Valencia', 'Pumpwell']
+    customer_addresses = {}
+    for idx, (_name, email, area) in enumerate(SEED_CUSTOMERS):
+        user = users[email]
+        if email == 'customer@example.com':
+            wanted = [('Home', 'Demo Home, MG Road, Mangaluru'),
+                      ('Work', 'Demo Office, Balmatta, Mangaluru')]
+        else:
+            wanted = [
+                ('Home', f'Flat {idx + 2}B, {area}, Mangaluru'),
+                ('Work' if idx % 3 else 'Other',
+                 f'{work_areas[idx % len(work_areas)]}, Mangaluru')]
+        existing = {a.label: a for a in SavedAddress.query
+                    .filter_by(user_id=user.id).all()}
+        has_default = any(a.is_default for a in existing.values())
+        for label, text in wanted:
+            if label not in existing:
+                address = SavedAddress(
+                    user_id=user.id, label=label, address=text,
+                    is_default=(label == 'Home' and not has_default),
+                    created_at=now - timedelta(days=60 - idx * 2))
+                db.session.add(address)
+                existing[label] = address
+                has_default = has_default or address.is_default
+        customer_addresses[email] = list(existing.values())
+    db.session.flush()
+
+    # --- favourites (top up to a full page; unique constraints key them)
+    restaurant_names = list(MENU)
+    popular_dishes = sorted(
+        MenuItem.query.filter_by(popular=True).all(),
+        key=lambda d: (restaurant_names.index(d.restaurant.name), d.id))
+    for idx, (_name, email, _area) in enumerate(SEED_CUSTOMERS):
+        user = users[email]
+        min_restaurants = 4 if idx == 0 else 3
+        min_dishes = 6 if idx == 0 else 4
+        have_r = {f.restaurant_id for f in FavouriteRestaurant.query
+                  .filter_by(user_id=user.id).all()}
+        picks = [restaurant_names[(idx * 2 + off) % len(restaurant_names)]
+                 for off in (0, 3, 5, 8, 1, 6)]
+        for pick in picks:
+            if len(have_r) >= min_restaurants:
+                break
+            rid = restaurants[pick].id
+            if rid not in have_r:
+                db.session.add(FavouriteRestaurant(
+                    user_id=user.id, restaurant_id=rid,
+                    created_at=now - timedelta(days=20 - idx)))
+                have_r.add(rid)
+        have_d = {f.menu_item_id for f in FavouriteDish.query
+                  .filter_by(user_id=user.id).all()}
+        for step in range(len(popular_dishes)):
+            if len(have_d) >= min_dishes:
+                break
+            dish = popular_dishes[(idx * 3 + step) % len(popular_dishes)]
+            if dish.id not in have_d:
+                db.session.add(FavouriteDish(
+                    user_id=user.id, menu_item_id=dish.id,
+                    created_at=now - timedelta(days=18 - idx)))
+                have_d.add(dish.id)
+    db.session.flush()
+
+    # --- orders history (keyed by seed_key; timestamps roll to boot)
+    dishes_by_restaurant = {name: {} for name in restaurant_names}
+    for dish in MenuItem.query.all():
+        if dish.restaurant.name in dishes_by_restaurant:
+            dishes_by_restaurant[dish.restaurant.name][dish.name] = dish
+    existing_orders = {o.seed_key: o for o in Order.query
+                       .filter(Order.seed_key.isnot(None)).all()}
+    peak_hours = [8, 9, 12, 12, 13, 13, 14, 16, 17,
+                  19, 19, 20, 20, 21, 21, 22]
+    for idx, (rest_name, email, days_ago, status, hours_ago) \
+            in enumerate(_seed_order_specs(rng)):
+        seed_key = f'rich-v1-{idx:03d}'
+        if days_ago is None:  # today, relative to boot, never future
+            created = now - timedelta(hours=hours_ago)
+        else:
+            created = (now - timedelta(days=days_ago)).replace(
+                hour=rng.choice(peak_hours), minute=rng.randint(0, 59),
+                second=0, microsecond=0)
+        # Draw the full order composition every boot (even when the row
+        # already exists) so the RNG stream - and therefore every other
+        # seeded order - is identical on fresh and upgraded databases.
+        menu_dishes = [dishes_by_restaurant[rest_name][item[0]]
+                       for item in MENU[rest_name][7]
+                       if item[0] in dishes_by_restaurant[rest_name]]
+        pool = menu_dishes + [d for d in menu_dishes if d.popular]
+        chosen, seen = [], set()
+        for dish in rng.sample(pool, min(len(pool),
+                                         rng.choice([2, 2, 3, 3, 4]))):
+            if dish.id not in seen:
+                chosen.append(dish)
+                seen.add(dish.id)
+        lines, subtotal = [], 0
+        for dish in chosen:
+            qty = rng.choice([1, 1, 1, 2, 2, 3])
+            unit_price, parts = dish.price, []
+            if rng.random() < 0.45:  # customization: extras and/or spice
+                addons = addons_for(dish)
+                if addons and rng.random() < 0.7:
+                    addon = rng.choice(addons)
+                    unit_price += addon['price']
+                    parts.append(addon['label'])
+                if spice_applies(dish):
+                    parts.append(f"Spice: {rng.choice(SPICE_LEVELS)}")
+            lines.append((dish, qty, unit_price, ', '.join(parts)))
+            subtotal += unit_price * qty
+        coupon = ''
+        if subtotal >= 299 and rng.random() < 0.35:
+            coupon = 'WELCOME50'
+        elif rng.random() < 0.18:
+            coupon = 'FREEDEL'
+        totals = bill(subtotal, coupon)
+        payment = rng.choices(['UPI', 'COD', 'Card'],
+                              weights=[55, 25, 20])[0]
+        addresses = customer_addresses[email]
+        address = addresses[0] if rng.random() < 0.7 \
+            else addresses[-1]
+        review = None
+        if status == 'Delivered' and rng.random() < 0.68:
+            review = (rng.choices([5, 4, 3], weights=[55, 35, 10])[0],
+                      rng.choice(REVIEW_COMMENTS),
+                      min(created + timedelta(hours=rng.randint(1, 4)),
+                          now - timedelta(minutes=10)))
+
+        order = existing_orders.get(seed_key)
+        if order is not None:
+            order.created_at = created  # roll forward; keep status/items
+            if order.review is not None and review is not None:
+                order.review.created_at = review[2]
+            elif order.review is None and review is not None \
+                    and order.status == 'Delivered':
                 db.session.add(Review(
                     order_id=order.id, user_id=order.user_id,
-                    restaurant_id=restaurant.id,
-                    rating=rng.randint(4, 5),
-                    comment=rng.choice([
-                        'Food arrived hot and fresh. Loved it!',
-                        'Great taste, quick delivery.',
-                        'Good portions for the price.',
-                        'Will definitely order again.']),
-                    created_at=created + timedelta(hours=1)))
+                    restaurant_id=order.restaurant_id, rating=review[0],
+                    comment=review[1], created_at=review[2]))
+            continue
+        order = Order(
+            user_id=users[email].id,
+            restaurant_id=restaurants[rest_name].id, status=status,
+            address=f'{address.label}: {address.address}',
+            payment_method=payment, coupon=coupon,
+            subtotal=totals['subtotal'],
+            delivery_fee=totals['delivery_fee'], gst=totals['gst'],
+            discount=totals['discount'], total=totals['total'],
+            created_at=created, seed_key=seed_key)
+        for dish, qty, unit_price, customization in lines:
+            order.items.append(OrderItem(
+                menu_item_id=dish.id, name=dish.name, price=unit_price,
+                qty=qty, customization=customization))
+        db.session.add(order)
+        db.session.flush()
+        if review is not None:
+            db.session.add(Review(
+                order_id=order.id, user_id=order.user_id,
+                restaurant_id=order.restaurant_id, rating=review[0],
+                comment=review[1], created_at=review[2]))
     db.session.commit()
+
 
 
 with app.app_context():

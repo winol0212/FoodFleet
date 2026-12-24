@@ -1,12 +1,32 @@
 {% extends 'base.html' %}
 {% block title %}Admin — FoodFleet{% endblock %}
 {% block content %}
-<div class="page-head"><h1 class="section-title">Admin overview</h1><p class="muted">Platform-wide users, restaurants, orders and revenue.</p></div>
+<div class="page-head"><h1 class="section-title">Admin overview</h1><p class="muted">Platform-wide users, restaurants, orders and revenue (times in IST).</p></div>
 <div class="kpi-grid">
-  <div class="card kpi"><span class="kpi-value">{{ stats.users }}</span><span class="kpi-label">Users</span></div>
-  <div class="card kpi"><span class="kpi-value">{{ stats.restaurants }}</span><span class="kpi-label">Restaurants</span></div>
-  <div class="card kpi"><span class="kpi-value">{{ stats.orders }}</span><span class="kpi-label">Total orders</span></div>
+  <div class="card kpi"><span class="kpi-value">{{ stats.users }}</span><span class="kpi-label">Users ({{ stats.customers }} customers, {{ stats.owners }} owners)</span></div>
+  <div class="card kpi"><span class="kpi-value">{{ stats.restaurants }}</span><span class="kpi-label">Restaurants &middot; {{ stats.dishes }} dishes</span></div>
+  <div class="card kpi"><span class="kpi-value">{{ stats.orders }}</span><span class="kpi-label">Total orders ({{ stats.orders_30d }} in 30 days)</span></div>
   <div class="card kpi"><span class="kpi-value">&#8377;{{ stats.revenue }}</span><span class="kpi-label">Gross revenue</span></div>
+  <div class="card kpi"><span class="kpi-value">&#8377;{{ stats.revenue_30d }}</span><span class="kpi-label">Revenue — last 30 days</span></div>
+  <div class="card kpi"><span class="kpi-value">&#8377;{{ stats.avg_value }}</span><span class="kpi-label">Avg order value</span></div>
+  <div class="card kpi"><span class="kpi-value">{{ stats.delivered }}</span><span class="kpi-label">Delivered &middot; {{ stats.pending }} pending &middot; {{ stats.cancelled }} cancelled</span></div>
+  <div class="card kpi"><span class="kpi-value">{{ stats.reviews }}</span><span class="kpi-label">Reviews &middot; {{ stats.favourites }} favourites &middot; {{ stats.coupons_used }} coupons used</span></div>
+</div>
+
+<div class="two-col">
+  <div class="card chart-card"><h3>Revenue — last 14 days (IST)</h3><canvas id="adminRevenueChart"></canvas></div>
+  <div class="card chart-card"><h3>Orders by status</h3><canvas id="adminStatusChart"></canvas></div>
+</div>
+
+<div class="card chart-card">
+  <h3>Top restaurants by revenue</h3>
+  <ol class="top-dishes">
+    {% for r in top_restaurants %}
+    <li><span class="top-dish-name">{{ r.name }}</span>
+      <span class="muted">{{ r.orders }} orders</span>
+      <strong>&#8377;{{ r.revenue }}</strong></li>
+    {% endfor %}
+  </ol>
 </div>
 
 <h2 class="section-title">Restaurants</h2>
@@ -32,4 +52,26 @@
 
 <h2 class="section-title">Recent orders</h2>
 {% include '_order_table.html' %}
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+if (window.Chart) {
+  Chart.defaults.color = getComputedStyle(document.documentElement)
+    .getPropertyValue('--muted').trim() || '#686b78';
+  new Chart(document.getElementById('adminRevenueChart'), {
+    type: 'bar',
+    data: { labels: {{ day_labels|tojson }},
+            datasets: [{ label: 'Revenue (Rs.)', data: {{ revenue_series|tojson }},
+                         backgroundColor: '#fc8019', borderRadius: 6 }] },
+    options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+  });
+  new Chart(document.getElementById('adminStatusChart'), {
+    type: 'doughnut',
+    data: { labels: {{ status_labels|tojson }},
+            datasets: [{ data: {{ status_values|tojson }},
+                         backgroundColor: ['#f5a623', '#fc8019', '#3b82f6', '#1d9d55', '#e23744'] }] }
+  });
+}
+</script>
 {% endblock %}

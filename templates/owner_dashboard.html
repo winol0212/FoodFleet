@@ -9,12 +9,17 @@
   <div class="card kpi"><span class="kpi-value">&#8377;{{ kpis.revenue_today }}</span><span class="kpi-label">Revenue today</span></div>
   <div class="card kpi"><span class="kpi-value">&#8377;{{ kpis.avg_value }}</span><span class="kpi-label">Avg order value</span></div>
   <div class="card kpi"><span class="kpi-value">{{ kpis.pending }}</span><span class="kpi-label">Pending orders</span></div>
+  <div class="card kpi"><span class="kpi-value">{{ kpis.orders_30d }}</span><span class="kpi-label">Orders — last 30 days</span></div>
+  <div class="card kpi"><span class="kpi-value">&#8377;{{ kpis.revenue_30d }}</span><span class="kpi-label">Revenue — last 30 days</span></div>
+  <div class="card kpi"><span class="kpi-value">{{ kpis.avg_rating }} &#9733;</span><span class="kpi-label">Avg rating ({{ kpis.review_count }} reviews)</span></div>
 </div>
 
 <div class="two-col">
-  <div class="card chart-card"><h3>Revenue — last 7 days</h3><canvas id="revenueChart"></canvas></div>
+  <div class="card chart-card"><h3>Revenue — last 14 days (IST)</h3><canvas id="revenueChart"></canvas></div>
   <div class="card chart-card"><h3>Orders by status</h3><canvas id="statusChart"></canvas></div>
 </div>
+
+<div class="card chart-card"><h3>Revenue — last 30 days (IST)</h3><canvas id="revenueChart30"></canvas></div>
 
 <div class="two-col analytics-row">
   <div class="card chart-card">
@@ -30,7 +35,7 @@
     {% else %}<p class="muted">No sales yet.</p>{% endif %}
     <p class="actions"><a class="btn btn-outline btn-small" href="{{ url_for('owner_export_csv') }}">Download sales report (CSV)</a></p>
   </div>
-  <div class="card chart-card"><h3>Peak order hours</h3><canvas id="hoursChart"></canvas></div>
+  <div class="card chart-card"><h3>Peak order hours (IST)</h3><canvas id="hoursChart"></canvas></div>
 </div>
 
 <h2 class="section-title">Recent orders</h2>
@@ -52,6 +57,16 @@ if (window.Chart) {
   Chart.defaults.color = getComputedStyle(document.documentElement)
     .getPropertyValue('--muted').trim() || '#686b78';
 }
+new Chart(document.getElementById('revenueChart30'), {
+  type: 'line',
+  data: { labels: {{ day_labels30|tojson }},
+          datasets: [{ label: 'Revenue (Rs.)', data: {{ revenue_series30|tojson }},
+                       borderColor: '#1d9d55', backgroundColor: 'rgba(29,157,85,.15)',
+                       fill: true, tension: .3 }] },
+  options: { plugins: { legend: { display: false } },
+             scales: { y: { beginAtZero: true },
+                       x: { ticks: { maxTicksLimit: 10 } } } }
+});
 new Chart(document.getElementById('statusChart'), {
   type: 'doughnut',
   data: { labels: {{ status_labels|tojson }},

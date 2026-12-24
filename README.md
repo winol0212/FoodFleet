@@ -4,9 +4,17 @@ A full-stack food delivery web application with customer ordering, restaurant
 owner management, and an admin overview — built with **Flask, SQLAlchemy and
 SQLite**, with a responsive Jinja + CSS frontend and Chart.js dashboards.
 
-The demo database seeds itself on first run: 6 Mangaluru-themed restaurants
-with full menus, demo accounts for every role, and a week of sample orders so
-the dashboards and charts look alive immediately.
+The demo database seeds itself richly on every boot: **12 Mangaluru-themed
+restaurants** with 92 dishes, **15 customers, 6 restaurant owners and an
+admin**, and **172 seeded orders over the last 4 weeks** (delivered,
+cancelled, placed, preparing and on-the-way, with customizations, coupon
+usage, 100+ reviews/ratings, favourites and saved addresses), so the home
+page, recommendations, dashboards and charts look alive immediately.
+Seeding is keyed and idempotent (users by email, restaurants/dishes by
+name, orders by a stable `seed_key`), so rebooting or restoring a Neon
+snapshot never duplicates data; seeded order timestamps roll forward
+relative to boot in IST so "today" and the last-14/30-day analytics are
+always full, while real customer orders are never touched.
 
 [![FoodFleet home page](FoodFleet/docs/screenshot.jpg)](https://foodfleet-0ere.onrender.com)
 
@@ -42,16 +50,19 @@ the dashboards and charts look alive immediately.
 
 ### Restaurant owner
 - Dashboard with KPI cards (today's orders, revenue, average order value,
-  pending orders)
-- Chart.js charts: revenue over the last 7 days, orders by status,
-  peak order hours, plus a top-selling dishes list
+  pending orders, last-30-day orders/revenue, average rating)
+- Chart.js charts: revenue over the last 14 days and last 30 days, orders
+  by status, peak order hours (IST), plus a top-selling dishes list
 - Downloadable CSV sales report (only the owner's restaurants' orders)
 - Menu management: add, edit, delete, and toggle item availability
 - Incoming orders with one-click status advancement that customers see live
 
 ### Admin
-- Platform overview: users, restaurants, total orders, gross revenue
-- Enable/disable restaurants, view recent orders across the platform
+- Platform overview: users (customers/owners), restaurants and dishes,
+  total and last-30-day orders/revenue, average order value, delivered /
+  pending / cancelled counts, reviews, favourites and coupon usage
+- Revenue (last 14 days) and orders-by-status charts, top restaurants by
+  revenue, enable/disable restaurants, recent orders across the platform
 
 ### Engineering
 - Dark mode toggle (persisted, respects the system theme initially) and
@@ -64,8 +75,12 @@ the dashboards and charts look alive immediately.
   with idempotent ALTER TABLE + backfill
 - Relational schema: users, restaurants, menu items, orders, order items,
   reviews (SQLAlchemy ORM)
-- Idempotent seeding — safe to restart; works with both
+- Keyed idempotent rich seeding — safe to restart and to restore from a
+  Neon snapshot (an older 6-restaurant database upgrades in place to the
+  full 12-restaurant / 172-order demo); works with both
   `gunicorn wsgi:app` and `gunicorn app:app`
+- All timestamps are stored and displayed in Asia/Kolkata (IST), including
+  order times, peak-hour analytics and the owner CSV report (`date_ist`)
 - No build step; restaurant and dish photos are URL-based (Unsplash),
   so the repository stays text-only
 
@@ -87,7 +102,34 @@ the dashboards and charts look alive immediately.
 | Restaurant owner | owner@example.com | owner123 |
 | Admin | admin@example.com | admin123 |
 
-The demo owner manages Coastal Curry House and Udupi Sagar Veg.
+The demo owner manages Coastal Curry House, Udupi Sagar Veg and Kudla
+Kitchen. The demo customer has 30 seeded orders, favourites, saved
+Home/Work addresses and personalised recommendations.
+
+More seeded demo accounts (same demo-pattern passwords — every customer
+uses `customer123`, every owner uses `owner123`):
+
+| Role | Name | Email |
+|---|---|---|
+| Customer | Ananya Rao | ananya@example.com |
+| Customer | Rahul Patil | rahul@example.com |
+| Customer | Sneha Kulkarni | sneha@example.com |
+| Customer | Arjun Mehta | arjun@example.com |
+| Customer | Kavya Hegde | kavya@example.com |
+| Customer | Vikram Rao | vikram@example.com |
+| Customer | Ishita Sharma | ishita@example.com |
+| Customer | Manoj Kumar | manoj@example.com |
+| Customer | Pooja Bhat | pooja@example.com |
+| Customer | Aditya Verma | aditya@example.com |
+| Customer | Nisha Fernandes | nisha@example.com |
+| Customer | Karthik Iyer | karthik@example.com |
+| Customer | Sana Khan | sana@example.com |
+| Customer | Deepak Poojary | deepak@example.com |
+| Owner | Priya Shetty | priya@example.com |
+| Owner | Rohan Dsouza | rohan@example.com |
+| Owner | Meera Pai | meera@example.com |
+| Owner | Kiran Acharya | kiran@example.com |
+| Owner | Divya Nair | divya@example.com |
 
 ## Run locally
 
